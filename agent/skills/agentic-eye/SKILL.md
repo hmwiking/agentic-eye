@@ -16,6 +16,26 @@ meddelanden till dig med agentic-eye. En prompt som börjar med `[agentic-eye]` 
    - `eye list` visar en översikt, och `eye status` visar om bevakaren och VM-appen kör.
 2. Bilder visas som absoluta sökvägar. Öppna dem med Read för att se dem.
 3. Svara användaren i terminalen.
+4. **Svara också i VM:n** med `eye notify`, eftersom användaren sitter i VM:n och inte ser
+   terminalen. Se nästa avsnitt.
+
+## Svara i VM:n
+
+Varje gång du har tagit hand om ett meddelande från VM:n skickar du ett kort svar dit, även när
+meddelandet bara är ett tack (då räcker en rad):
+
+```
+eye notify --title "agenten" "Klart: blocket var rött för att DB12 saknar initialvärde. Se terminalen."
+```
+
+- Kort: en till tre meningar, högst runt 300 tecken. Notisen är ingen plats för kod eller listor.
+- Längre svar, kod och förklaringar skrivs i terminalen. Notisen sammanfattar och avslutar med
+  "Se terminalen."
+- Ska användaren klistra in något i VM:n: lägg det i urklippet med `eye clip` och säg det i notisen.
+- Behöver du fråga något: ställ frågan i notisen också, så att användaren vet att du väntar.
+- `--level warn` när något gick fel eller inte gick att göra, annars standard (info).
+- `--vm` behövs inte, `eye` hittar VM:n själv. Får du avslutskod 2 eller en varning om att VM-appen
+  är tyst: nämn det i terminalen och gå vidare.
 
 ## Skicka till användaren
 

@@ -19,7 +19,7 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   Notepad, Excel och Utforskaren, en andra instans, saknad mapp)
 - [ ] **systemd-enheten** (`host/systemd/agentic-eye@.service`) är oprovad: går herdr att nå från en
   användartjänst?
-- [ ] **Svar i VM:n**: agenten svarar också med `eye notify` när meddelandet kommer från VM:n, så att
+- [x] **Svar i VM:n**: agenten svarar också med `eye notify` när meddelandet kommer från VM:n, så att
   användaren ser svaret där. En ändring i skillen.
 
 ## v2
