@@ -36,6 +36,7 @@
     <Compile Include="AppLog.cs" />
     <Compile Include="OsInfo.cs" />
     <Compile Include="Json.cs" />
+    <Compile Include="History.cs" />
     <Compile Include="SafePaths.cs" />
     <Compile Include="Config.cs" />
     <Compile Include="Hotkeys.cs" />

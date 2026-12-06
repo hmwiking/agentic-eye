@@ -83,6 +83,7 @@ namespace AgenticEye.Protocol
                     try
                     {
                         messageId = OutboxWriter.Write(Path.Combine(command.Share, "to-agent"), message);
+                        History.RecordOutgoing(messageId, message);
                     }
                     catch (Exception e)
                     {
@@ -97,6 +98,7 @@ namespace AgenticEye.Protocol
                         ["message"] = messageId,
                     };
                     command.Answer(Json.Write(answer));
+                    History.SetStatus(command.Id, "answered", comment);
                 });
             };
             form.Dismissed += reason => command.Complete(reason);
