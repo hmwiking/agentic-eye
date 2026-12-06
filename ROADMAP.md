@@ -27,32 +27,16 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 - [x] **Frågor med knappar**: `eye ask "Fråga" --choice Ja --choice Nej [--free] [--wait]`. VM:n visar
   frågan med knappar eller fritext, och svaret går tillbaka som `.answer` och som ett meddelande med
   `kind: "answer"` som väcker agenten. Protokollet har redan stöd för det.
-- [ ] **Historik** över det som skickats och tagits emot, i appen. Allt innehåll sparas, inte bara
-  metadata: texter, urklipp, markeringar, skärmdumpar och filer.
-  - **Lagring (steg 1):** appen loggar allt den skickar och tar emot lokalt i VM:n, som
-    `history/<id>/meta.json` plus filerna under AppData. Den delade mappen räcker inte: det användaren
-    skickat flyttas till värden, och `to-user/` städas efter `receipt_days`. Automatisk gräns, t.ex.
-    30 dagar eller 500 MB, inställbar i inställningsfönstret. Kan testas utan nytt gränssnitt.
-  - **Fönster (steg 2):** öppnas från tray-menyn. Lista till vänster och detaljvy till höger.
-    - Listan: tid, riktning (→ skickat, ← från agenten), typ med färg (notis, urklipp, fråga, svar,
-      skärmdump, markering), rubrik eller kommentar och status (levererat, läst, utfört, misslyckat).
-      Egenritad `ListBox` så att den följer temat (`ListView` och `DataGridView` blir inte mörka i
-      net48). Läser bara metadata.
-    - Detaljvyn: bilden med zoom, hela texten, bifogade filer och status, som `PreviewForm` men
-      skrivskyddad. Bilder läses in först när posten markeras. Knappar: kopiera igen, öppna fil,
-      visa i Utforskaren.
-    - Sök i texter och kommentarer, och filter på typ och riktning.
-    - Testa hög DPI i VM:n.
-  - **Rensa:**
-    - En post: "ta bort" i detaljvyn eller Delete i listan.
-    - En del: äldre än 1 eller 7 dagar, bara skärmdumpar, eller det som sök och filter visar nu (t.ex.
-      en hemlighet som råkat kopieras).
-    - Allt: också från tray-menyn, utan att öppna fönstret.
-    - Att rensa en del eller allt bekräftas med vad som försvinner ("Ta bort 37 poster (112 MB)?").
-      Det tas bort på riktigt, inte till papperskorgen, och går inte att ångra.
-    - Rensningen gäller bara VM:n: levererade meddelanden ligger kvar hos värden i `read/`. Det ska
-      stå i bekräftelsen.
-  - README: historiken sparar urklipp och markerad text i klartext i AppData.
+- [x] **Historik** (#23, #24) över det som skickats och tagits emot, i appen. Allt innehåll sparas,
+  inte bara metadata. Se README, "Kom igång i VM:n".
+  - Lagring: `%APPDATA%\agentic-eye\history\<id>\meta.json` plus filerna, status följer kvittona
+    (också svaren på frågor). Gränser i Inställningar: 30 dagar och 500 MB (minst 60 MB, 0 = ingen
+    gräns), kontrolleras efter varje ny post. Taket tar aldrig den nyaste posten.
+  - Fönster från tray-menyn: egenritad lista och detaljvy, sök och filter, kopiera igen, visa i
+    Utforskaren (öppnar aldrig filen), ta bort, och rensa en del eller allt efter bekräftelse.
+  - Fönstren och exe-filen har ögat som ikon (`tools/make-icon.py`).
+  - Testat i VM:n (Windows 10): lagringen åt båda hållen, listan, detaljvyn och att fönstret uppdateras
+    direkt. Inte testat: hög DPI, rullisterna och rensningen.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
