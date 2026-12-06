@@ -1,0 +1,17 @@
+# Valfritt: kör bevakaren som en systemd-användartjänst, en instans per VM.
+#   cp host/systemd/agentic-eye@.service ~/.config/systemd/user/
+#   systemctl --user enable --now agentic-eye@tia20
+# Utan terminal finns ingen väljare, så agenten måste ha ett unikt namn i herdr (eye-<vm>).
+# Kontrollera att herdr går att nå från en användartjänst innan du förlitar dig på det.
+[Unit]
+Description=agentic-eye bevakare för %i
+ConditionPathIsMountPoint=/mnt/hgfs
+
+[Service]
+ExecStart=%h/.local/bin/agentic-eye-watch --vm %i --agent eye-%i --no-banner
+Restart=on-failure
+RestartSec=10
+Environment=NO_COLOR=1
+
+[Install]
+WantedBy=default.target

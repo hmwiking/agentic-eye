@@ -1,0 +1,25 @@
+# Kopiera till ~/.config/agentic-eye/<vm>.toml, till exempel ~/.config/agentic-eye/tia20.toml.
+# Filnamnet blir VM:ns namn (a-z, 0-9 och -). Filen får INTE ligga på den delade mappen:
+# prompttexten här är det enda agenten får som prompt.
+
+# Roten i den delade mappen, samma mapp som Windows-appen ser som Z:\agentic-eye.
+# Använd en egen rot per VM.
+share = "/mnt/hgfs/Claude/agentic-eye"
+
+# Texten som väcker agenten. Innehåll från VM:n hamnar aldrig här.
+# prompt = '[agentic-eye] Användaren har skickat något från VM:n. Kör "eye read" och följ skillen agentic-eye.'
+
+# max_wait = 600      # sekunder ett meddelande får vänta på att agenten blir ledig
+# poll = 2.0          # sekunder mellan varven (hgfs ger inga filhändelser)
+# stale_retry = 30    # sekunder att försöka igen när storlek eller sha256 inte stämmer
+# receipt_days = 7    # kvitton i den delade mappen
+# keep_days = 14      # lästa meddelanden lokalt
+
+# [limits]
+# attachment_bytes = 26214400
+# message_bytes = 62914560
+# attachments = 20
+# text_bytes = 2097152
+# unread = 30
+# per_minute = 6
+# local_bytes = 1073741824
