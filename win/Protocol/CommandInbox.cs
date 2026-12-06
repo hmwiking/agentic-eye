@@ -37,6 +37,7 @@ namespace AgenticEye.Protocol
         private readonly HashSet<string> handled = new HashSet<string>();
         private string? scannedShare;
         private int busy;
+        private int ticks;
 
         /// <param name="execute">Körs på UI-tråden. Returnerar null om det gick bra, annars orsaken.</param>
         public CommandInbox(Func<string> share, SynchronizationContext ui, Func<IncomingCommand, string?> execute)
@@ -45,6 +46,7 @@ namespace AgenticEye.Protocol
             this.ui = ui;
             this.execute = execute;
             timer = new Timer(_ => Tick(), null, 1000, 1000);
+            AppLog.Write("kommandon: bevakar to-user/ varje sekund");
         }
 
         private void Tick()
@@ -58,10 +60,23 @@ namespace AgenticEye.Protocol
 
                 bool initial = scannedShare != root;
                 scannedShare = root;
-                foreach (string file in Directory.GetFiles(folder, "*.cmd"))
+                TouchFolder(folder);
+                string[] files = Directory.GetFiles(folder, "*.cmd");
+                if (initial || ++ticks % 60 == 0)
+                {
+                    AppLog.Write($"kommandon: {folder}: {files.Length} .cmd, {handled.Count} hanterade{(initial ? " (första varvet)" : "")}");
+                }
+
+                foreach (string file in files)
                 {
                     string id = Path.GetFileNameWithoutExtension(file);
-                    if (!SafePaths.ValidId(id) || handled.Contains(id)) continue;
+                    if (handled.Contains(id)) continue;
+                    if (!SafePaths.ValidId(id))
+                    {
+                        AppLog.Write($"kommandon: ogiltigt id '{id}', hoppar över");
+                        handled.Add(id);
+                        continue;
+                    }
                     if (HasReceipt(folder, id))
                     {
                         handled.Add(id);
@@ -78,6 +93,7 @@ namespace AgenticEye.Protocol
                     {
                         seen = Stopwatch.StartNew();
                         firstSeen[id] = seen;
+                        AppLog.Write($"kommando {id}: sett");
                     }
 
                     IncomingCommand command;
@@ -85,8 +101,9 @@ namespace AgenticEye.Protocol
                     {
                         command = Load(folder, id, file, seen);
                     }
-                    catch (RetryException) when (seen.Elapsed.TotalSeconds < StaleRetrySeconds)
+                    catch (RetryException e) when (seen.Elapsed.TotalSeconds < StaleRetrySeconds)
                     {
+                        AppLog.Write($"kommando {id}: försöker igen: {e.Message}");
                         continue;
                     }
                     catch (Exception e)
@@ -121,6 +138,27 @@ namespace AgenticEye.Protocol
             finally
             {
                 Interlocked.Exchange(ref busy, 0);
+            }
+        }
+
+        /// <summary>
+        /// Windows SMB-klient cachar mappens innehållslista, och Samba säger inte till när värden skriver
+        /// direkt på sin disk: nya kommandon syntes först efter 1–2 minuter. En egen skrivning i mappen
+        /// gör listan inaktuell, så nästa GetFiles hämtar den på nytt från servern.
+        /// </summary>
+        private static void TouchFolder(string folder)
+        {
+            string probe = Path.Combine(folder, ".vm-probe");
+            try
+            {
+                File.WriteAllBytes(probe, new byte[0]);
+                File.Delete(probe);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
 

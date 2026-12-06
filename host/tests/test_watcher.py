@@ -415,6 +415,13 @@ class CommandTests(Base):
         self.assertTrue(p.valid_id(data["id"]))
         self.assertEqual(cmd.name, data["id"] + ".cmd")
 
+    def test_vm_after_subcommand(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+            code = cli.main(["clip", "--vm", "tia20", "hej"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.commands()), 1)
+
     def test_clip_stdin(self):
         self.run_eye("clip", "--stdin", stdin="rad 1\nrad 2\n")
         self.assertEqual(json.loads(self.commands()[0].read_text())["clip"]["text"], "rad 1\nrad 2\n")
