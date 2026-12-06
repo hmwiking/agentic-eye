@@ -1,7 +1,8 @@
 # agentic-eye
 
 Delar information mellan en Windows-VM och en agent på Linux-värden, via en delad hypervisormapp.
-Se `README.md` för vad det är, `PROTOCOL.md` för filformatet och `DEVELOPMENT.md` för bygget.
+Se `README.md` för vad det är, `PROTOCOL.md` för filformatet, `DEVELOPMENT.md` för bygget och
+`ROADMAP.md` för vad som är klart och vad som återstår.
 
 ## Delar
 
