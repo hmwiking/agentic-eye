@@ -60,7 +60,7 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   - **Regelfil:** `agentic-eye-watch init` skapar `~/.config/agentic-eye/agent-settings.json` från en
     mall i repot. Användaren får ändra den, och den skrivs inte över. Den ligger aldrig på den delade
     mappen. Mallen har bara `ask`-regler:
-    - lämnar datorn: `git push`, `gh`, `ssh`, `scp`, `rsync`, `curl`, `wget`, `nc`
+    - lämnar datorn: `git push`, `gh`, `gt` (Gitea), `ssh`, `scp`, `rsync`, `curl`, `wget`, `nc`
     - förstör historik: `git reset --hard`, `git clean`, `git rebase`, `git branch -D`,
       `git checkout --`, `git restore`, `git setauthor`
     - hemligheter: `Read` av `~/.ssh`, `~/.config/gh` och `~/.config/rigg`, `printenv`, `env`
