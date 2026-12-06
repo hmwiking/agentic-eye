@@ -109,6 +109,12 @@ Kommandot får vara högst 1 MB.
   kom medan appen var stängd förrän den startar, så det fältet räcker ensamt inte. Därför gäller också:
   kommandon som redan fanns när appen startade körs inte, eftersom ett gammalt urklipp aldrig ska
   skrivas in efter en omstart. `expires` är värdens klocka och bara information.
+- `clip`: text läggs i urklippet som Unicode, en bild som både PNG och DIB, och filer sparas i
+  `%USERPROFILE%\Downloads\agentic-eye\` (ett taget namn blir `namn (2).ext`, och Mark-of-the-Web
+  sätts) och läggs i urklippet som en fillista. Urklippet märks `CanUploadToCloudClipboard=0`, och
+  varje urklipp från agenten visas med en notis.
+- Kvittot är `.done` (tom fil) eller `.failed` med raden `reason=…`. `eye --wait` väntar på det.
+- Städning (värden): `<id>.d/` tas bort en timme efter kvittot, resten av `to-user/` efter `receipt_days`.
 - Svar på `ask` skrivs både som `<id>.answer` och som ett meddelande med `kind: "answer"` och
   `in_reply_to`, så att agenten väcks.
 

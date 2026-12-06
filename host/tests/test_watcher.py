@@ -391,6 +391,115 @@ class EyeTests(Base):
             self.run_eye("status", env={"HERDR_PANE_ID": "nope"})
 
 
+class CommandTests(Base):
+    """eye clip och eye notify: kommandon från agenten till VM:n."""
+
+    def run_eye(self, *args, stdin=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err), \
+                mock.patch("sys.stdin", io.StringIO(stdin or "")):
+            code = cli.main(["--vm", "tia20", *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def commands(self):
+        return sorted((self.share / p.TO_USER).glob("*.cmd"))
+
+    def test_clip_text_writes_valid_command(self):
+        code, out, _ = self.run_eye("clip", "hej från agenten")
+        self.assertEqual(code, 0)
+        [cmd] = self.commands()
+        data = json.loads(cmd.read_text())
+        self.assertEqual(data["action"], "clip")
+        self.assertEqual(data["clip"], {"text": "hej från agenten"})
+        self.assertEqual(data["ttl_s"], 600)
+        self.assertTrue(p.valid_id(data["id"]))
+        self.assertEqual(cmd.name, data["id"] + ".cmd")
+
+    def test_vm_after_subcommand(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+            code = cli.main(["clip", "--vm", "tia20", "hej"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.commands()), 1)
+
+    def test_clip_stdin(self):
+        self.run_eye("clip", "--stdin", stdin="rad 1\nrad 2\n")
+        self.assertEqual(json.loads(self.commands()[0].read_text())["clip"]["text"], "rad 1\nrad 2\n")
+
+    def test_clip_image_payload_with_sha(self):
+        img = self.root / "bild.png"
+        img.write_bytes(b"\x89PNG data")
+        self.run_eye("clip", "--image", str(img))
+        data = json.loads(self.commands()[0].read_text())
+        self.assertEqual(data["clip"], {"image": "image.png"})
+        [entry] = data["payload"]
+        payload = self.share / p.TO_USER / f"{data['id']}.d" / "image.png"
+        self.assertEqual(payload.read_bytes(), b"\x89PNG data")
+        self.assertEqual(entry["sha256"], p.sha256_file(payload))
+
+    def test_clip_needs_exactly_one_source(self):
+        code, _, err = self.run_eye("clip", "text", "--stdin")
+        self.assertEqual(code, 2)
+        self.assertEqual(self.commands(), [])
+
+    def test_clip_files_reject_symlink(self):
+        target = self.root / "a.txt"
+        target.write_text("x")
+        link = self.root / "b.txt"
+        link.symlink_to(target)
+        code, _, _ = self.run_eye("clip", "--files", str(link))
+        self.assertEqual(code, 2)
+        self.assertEqual(self.commands(), [])
+
+    def test_notify(self):
+        self.run_eye("notify", "--title", "klart", "--level", "warn", "bygget\x1b[31m gick igenom")
+        data = json.loads(self.commands()[0].read_text())
+        self.assertEqual(data["notify"]["level"], "warn")
+        self.assertNotIn("\x1b", data["notify"]["body"])
+
+    def test_wait_for_done_and_failed(self):
+        def answer(state, reason=""):
+            # Som VM-appen: kvittot skrivs när kommandot dyker upp.
+            def run():
+                for _ in range(100):
+                    cmds = self.commands()
+                    if cmds:
+                        stem = cmds[0].name[:-4]
+                        (self.share / p.TO_USER / f"{stem}.{state}").write_text(reason)
+                        return
+                    time.sleep(0.05)
+            import threading
+            thread = threading.Thread(target=run)
+            thread.start()
+            return thread
+
+        thread = answer("done")
+        code, out, _ = self.run_eye("clip", "x", "--wait", "10")
+        thread.join()
+        self.assertEqual(code, 0)
+        self.assertIn("utfört", out)
+
+        for f in (self.share / p.TO_USER).iterdir():
+            f.unlink()
+        thread = answer("failed", "reason=urklippet var låst\n")
+        code, _, err = self.run_eye("notify", "x", "--wait", "10")
+        thread.join()
+        self.assertEqual(code, 1)
+        self.assertIn("urklippet var låst", err)
+
+    def test_wait_timeout(self):
+        code, _, err = self.run_eye("clip", "x", "--wait", "1")
+        self.assertEqual(code, 2)
+        self.assertIn("inget kvitto", err)
+
+    def test_warns_when_vm_app_silent(self):
+        _, _, err = self.run_eye("clip", "x")
+        self.assertIn("VM-appen har inte hörts av", err)
+        (self.share / p.VM_STATUS).write_text("{}")
+        _, _, err = self.run_eye("clip", "y")
+        self.assertNotIn("VM-appen har inte hörts av", err)
+
+
 class ScriptTests(Base):
     def test_watch_once_end_to_end(self):
         subprocess.run([sys.executable, str(HOST / "tests" / "vm_sim.py"), "--share", str(self.share),
