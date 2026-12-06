@@ -16,7 +16,7 @@ from unittest import mock
 HOST = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOST))
 
-from agentic_eye import cli, herdr, protocol as p, setup  # noqa: E402
+from agentic_eye import cli, herdr, picker, protocol as p, rules, setup  # noqa: E402
 from agentic_eye.watcher import main as watcher_main  # noqa: E402
 from agentic_eye.style import Log  # noqa: E402
 from agentic_eye.watcher import Watcher  # noqa: E402
@@ -41,6 +41,13 @@ FAKE_HERDR = textwrap.dedent("""\
             if a["pane_id"] == args[2]:
                 a["agent_status"] = "working"
         (d / "agents.json").write_text(json.dumps(agents))
+    elif args[:2] == ["pane", "process-info"]:
+        procs = json.loads((d / "procs.json").read_text()) if (d / "procs.json").exists() else {}
+        proc = procs.get(args[3])
+        if proc is None:
+            print("pane_not_found"); sys.exit(1)
+        print(json.dumps({"result": {"process_info": {"pane_id": args[3], "foreground_processes": [
+            {"pid": proc["pid"], "name": "claude", "argv": proc["argv"]}]}}}))
     elif args[:2] == ["agent", "rename"]:
         for a in agents:
             if a["pane_id"] == args[2]:
@@ -236,6 +243,113 @@ class WakeTests(Base):
         self.assertEqual(status["agent"]["pane"], "w:p1")
         state = json.loads((self.state / "tia20" / "state.json").read_text())
         self.assertEqual(state["agent"]["pane"], "w:p1")
+
+
+class RulesTests(Base):
+    def procs(self, argv, pid=100, pane="w:p1"):
+        (self.bin / "procs.json").write_text(json.dumps({pane: {"pid": pid, "argv": argv}}))
+
+    def with_rules(self, *extra):
+        return ["/opt/claude", "--settings", str(rules.path()), *extra]
+
+    def notices(self):
+        return [json.loads(f.read_text())["notify"] for f in sorted((self.share / p.TO_USER).glob("*.cmd"))]
+
+    def test_inspect_argv(self):
+        target = str(rules.path())
+        self.assertEqual(rules.inspect_argv(["claude", "--settings", target]), (True, []))
+        self.assertEqual(rules.inspect_argv(["claude", f"--settings={target}", "--resume"]), (True, []))
+        self.assertEqual(rules.inspect_argv(["claude", "--settings", "/annan.json"]), (False, []))
+        self.assertEqual(rules.inspect_argv(["claude"]), (False, []))
+        loaded, problems = rules.inspect_argv(["claude", "--settings", target, "--dangerously-skip-permissions"])
+        self.assertTrue(loaded)
+        self.assertEqual(problems, ["kör med --dangerously-skip-permissions"])
+
+    def test_rules_setting_is_validated(self):
+        self.assertEqual(self.config.rules, "warn")
+        with self.assertRaises(ValueError):
+            self.write_config('rules = "maybe"\n')
+
+    def test_template_and_never_overwrite(self):
+        self.assertTrue(rules.ensure_file())
+        data = json.loads(rules.path().read_text())
+        self.assertIn("Bash(gt *)", data["permissions"]["ask"])
+        self.assertIn("Bash(git push *)", data["permissions"]["ask"])
+        self.assertNotIn("Bash(rm *)", data["permissions"]["ask"])
+        rules.path().write_text("{}")
+        self.assertFalse(rules.ensure_file())
+        self.assertEqual(rules.path().read_text(), "{}")
+
+    def test_warn_wakes_and_notifies_once_per_process(self):
+        self.procs(["/opt/claude", "--resume"])
+        self.send()
+        w = self.watcher()
+        w.poll()
+        self.assertEqual(len(self.prompts()), 1)
+        self.assertIn("utan agentic-eye-reglerna", self.output.getvalue())
+        notices = self.notices()
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0]["title"], "tia20")
+        self.assertEqual(notices[0]["level"], "warn")
+        w.rules_checked = 0
+        w.poll()
+        self.assertEqual(len(self.notices()), 1)
+        # Ny process i samma pane (omstart med claude --resume): varnar igen.
+        self.procs(["/opt/claude", "--resume"], pid=101)
+        w.rules_checked = 0
+        w.poll()
+        self.assertEqual(len(self.notices()), 2)
+
+    def test_ok_agent_gets_no_warning(self):
+        self.procs(self.with_rules())
+        self.send()
+        self.watcher().poll()
+        self.assertEqual(len(self.prompts()), 1)
+        self.assertEqual(self.notices(), [])
+        self.assertNotIn("utan agentic-eye-reglerna", self.output.getvalue())
+
+    def test_strict_waits_until_rules_are_loaded(self):
+        self.write_config('rules = "strict"\n')
+        self.procs(["/opt/claude"])
+        msg_id = self.send()
+        w = self.watcher()
+        w.poll()
+        self.assertEqual(self.prompts(), [])
+        self.assertEqual(self.receipts(), [f"{msg_id}.queued"])
+        self.assertIn("strict", self.notices()[0]["body"])
+        self.procs(self.with_rules(), pid=101)
+        w.poll()
+        self.assertEqual(len(self.prompts()), 1)
+
+    def test_strict_refuses_dangerous_flag_and_unknown(self):
+        self.write_config('rules = "strict"\n')
+        self.procs(self.with_rules("--dangerously-skip-permissions"))
+        self.send()
+        self.watcher().poll()
+        self.assertEqual(self.prompts(), [])
+        (self.bin / "procs.json").unlink()
+        w = self.watcher()
+        w.poll()
+        self.assertEqual(self.prompts(), [])
+        self.assertIn("gick inte att kontrollera", self.output.getvalue())
+
+    def test_off_checks_nothing(self):
+        self.write_config('rules = "off"\n')
+        self.procs(["/opt/claude"])
+        self.send()
+        self.watcher().poll()
+        self.assertEqual(len(self.prompts()), 1)
+        self.assertEqual(self.notices(), [])
+
+    def test_picker_marks_agents_without_rules(self):
+        self.agents([{"name": "eye-tia20", "pane_id": "w:p1"}, {"name": "annan", "pane_id": "w:p2"}])
+        (self.bin / "procs.json").write_text(json.dumps({
+            "w:p1": {"pid": 1, "argv": self.with_rules()}, "w:p2": {"pid": 2, "argv": ["/opt/claude"]}}))
+        agents = picker.annotate(herdr.list_agents())
+        self.assertEqual([a.rules for a in agents], ["ok", "missing"])
+        lines = picker.render(agents, 0, lambda text, *a, **k: text, "T", width=200)
+        self.assertNotIn("utan regler", lines[1])
+        self.assertIn("utan regler", lines[2])
 
 
 class ValidationTests(Base):

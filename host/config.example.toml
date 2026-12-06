@@ -15,6 +15,13 @@ share = "/mnt/hgfs/Claude/agentic-eye"
 # receipt_days = 7    # kvitton i den delade mappen
 # keep_days = 14      # lästa meddelanden lokalt
 
+# Kontrollen av att agenten kör med regelfilen ~/.config/agentic-eye/agent-settings.json, alltså
+# startades med eye-claude. Se README, "Regler för agenten".
+#   warn    varna i loggen och i VM:n, men väck agenten som vanligt (standard)
+#   strict  väck inte en agent utan regler: meddelandena väntar, och går ut efter max_wait
+#   off     ingen kontroll
+# rules = "warn"
+
 # [limits]
 # attachment_bytes = 26214400
 # message_bytes = 62914560

@@ -2,6 +2,7 @@
 
   agentic-eye-watch --vm <vm> [--agent <namn> | --pane <id>] [--once] [--dry-run] [--no-banner]
   agentic-eye-watch agents
+  agentic-eye-watch alias
   agentic-eye-watch rename <pane-id|nr> <namn>
 
 Inget från VM:n når prompten: agenten väcks med prompttexten ur konfigurationen och läser själv
@@ -19,7 +20,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import VERSION, herdr, picker, setup
+from . import VERSION, herdr, picker, rules, setup
 from . import protocol as p
 from .style import Log, Paint, banner, use_color
 
@@ -46,6 +47,9 @@ class Watcher:
         self.said = {}
         self.agent = None
         self.last_cleanup = 0.0
+        self.rules_check = None
+        self.rules_key = None
+        self.rules_checked = 0.0
 
     # ------------------------------------------------------------ hjälp
 
@@ -182,6 +186,45 @@ class Watcher:
         detail = f"{len(manifest['attachments'])} bilagor, {_size(size)}" if manifest["attachments"] else "ingen bilaga"
         self.log(manifest["kind"], f"{msg_id} · {detail}", "ok")
 
+    # ------------------------------------------------------------ regler
+
+    RULES_EVERY = 15  # sekunder mellan kontrollerna när inget ska väckas
+
+    def check_rules(self, force=False):
+        """
+        Kontrollerar att agenten kör med regelfilen (rules.py). Varnar i loggen och i VM:n en gång per
+        process och utfall, så att en omstart med vanliga claude --resume också syns. None med rules = off.
+        """
+        if self.config.rules == "off" or not self.agent:
+            return None
+        now = time.time()
+        if not force and self.rules_check and now - self.rules_checked < self.RULES_EVERY:
+            return self.rules_check
+        check = rules.check_pane(self.agent.pane_id)
+        self.rules_checked = now
+        self.rules_check = check
+        key = (self.agent.pane_id, check.pid, check.state, tuple(check.problems))
+        if key == self.rules_key:
+            return check
+        first = self.rules_key is None or self.rules_key[0] != self.agent.pane_id
+        self.rules_key = key
+        if check.ok:
+            if not first:
+                self.log("regler", f"{self.agent.label} kör med regelfilen", "ok")
+            return check
+        text = f"{self.agent.label} {rules.describe(check)}"
+        self.log("regler", f"{text} · starta den med eye-claude", "error" if self.config.rules == "strict" else "warn")
+        if not self.dry_run and self.share.is_dir():
+            body = f"{text}. Starta den med eye-claude på värden."
+            if self.config.rules == "strict":
+                body += " Det du skickar väntar tills dess (rules = strict)."
+            try:
+                p.write_command(self.share, "notify", {"title": self.config.vm, "body": p.clean_text(body, 2000),
+                                                       "level": "warn"})
+            except OSError as e:
+                self.say_once("rules-notify", "varning", f"kunde inte skicka notisen: {e.strerror or e}", "warn")
+        return check
+
     # ------------------------------------------------------------ utgång och väckning
 
     def expire(self):
@@ -235,6 +278,11 @@ class Watcher:
                 return
             if agent.status not in herdr.READY:
                 self.say_once("wake", "väntar", f"{len(pending)} oläst · agenten är {agent.status}")
+                return
+            check = self.check_rules(force=True)
+            if self.config.rules == "strict" and not check.ok:
+                self.say_once("wake", "väntar", f"{len(pending)} oläst · {agent.label} {rules.describe(check)} "
+                                                "(rules = strict)", "warn")
                 return
             ids = [folder.name for folder, _ in pending]
             if self.dry_run:
@@ -338,6 +386,7 @@ class Watcher:
                 self.resolve(herdr.list_agents())
             except herdr.HerdrError:
                 pass
+        self.check_rules()
         self.write_status()
         self.cleanup()
 
@@ -420,6 +469,11 @@ def main(argv=None):
     try:
         if argv[:1] == ["agents"]:
             return cmd_agents(out)
+        if argv[:1] == ["alias"]:
+            if rules.ensure_file():
+                print(f"# skapade {rules.path()}", file=sys.stderr)
+            print(rules.alias_line(), file=out)
+            return 0
         if argv[:1] == ["vms"]:
             return setup.list_vms(share_running, out)
         if argv[:1] in (["edit"], ["remove"]):
@@ -456,6 +510,7 @@ def main(argv=None):
                "  agentic-eye-watch edit <vm>           byt delad mapp\n"
                "  agentic-eye-watch remove <vm>         ta bort en VM\n"
                "  agentic-eye-watch agents              lista herdr-agenter\n"
+               "  agentic-eye-watch alias               skriv ut aliaset eye-claude\n"
                "  agentic-eye-watch rename <nr> <namn>  byt namn på en agent")
     parser.add_argument("--vm", help="VM-namnet, det vill säga ~/.config/agentic-eye/<vm>.toml")
     target = parser.add_mutually_exclusive_group()
@@ -501,7 +556,8 @@ def main(argv=None):
     agent_label = args.agent or pane
     if interactive and not args.once:
         try:
-            chosen = picker.pick(f"eye-{config.vm}", title=f"VÄLJ AGENT FÖR {config.vm.upper()}")
+            chosen = picker.pick(f"eye-{config.vm}", title=f"VÄLJ AGENT FÖR {config.vm.upper()}",
+                                 check_rules=config.rules != "off")
         except picker.Cancelled as e:
             print(f"FEL: {e}", file=sys.stderr)
             return 2
@@ -519,6 +575,11 @@ def main(argv=None):
               file=out)
     watcher = Watcher(config, log, pane_id=pane, agent_name=args.agent, interactive=interactive, dry_run=args.dry_run)
     log("bevakar", f"{watcher.outbox} · poll {config.poll:g} s")
+    if config.rules != "off":
+        if not args.dry_run and rules.ensure_file():
+            log("regler", f"skapade {rules.path()}", "ok")
+            log("regler", f"lägg till i ~/.bashrc: {rules.alias_line()}", "info")
+        log("regler", f"rules = {config.rules} · {rules.path()}")
 
     stop = {"now": False}
 
@@ -534,7 +595,8 @@ def main(argv=None):
             if interactive and watcher.agent is None and watcher.pane_id and sys.stdin.isatty() and \
                     watcher.said.get("agent", "").startswith("pane"):
                 try:
-                    chosen = picker.pick(f"eye-{config.vm}", title="AGENTEN FÖRSVANN · VÄLJ EN NY")
+                    chosen = picker.pick(f"eye-{config.vm}", title="AGENTEN FÖRSVANN · VÄLJ EN NY",
+                                         check_rules=config.rules != "off")
                     watcher.pane_id = chosen.pane_id
                     watcher.forget("agent")
                     log("agent", f"bunden till {chosen.label} ({chosen.pane_id})", "ok")

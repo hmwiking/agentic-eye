@@ -82,7 +82,13 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    ```
    ln -s ~/Code/agentic-eye/agent/skills/agentic-eye ~/.claude/skills/agentic-eye
    ```
-3. Starta bevakaren i en egen herdr-pane:
+3. Lägg till aliaset `eye-claude` i `~/.bashrc` och starta agenten med det (se
+   [Regler för agenten](#regler-för-agenten)):
+   ```
+   agentic-eye-watch alias >> ~/.bashrc
+   eye-claude
+   ```
+4. Starta bevakaren i en egen herdr-pane:
    ```
    agentic-eye-watch
    ```
@@ -112,6 +118,44 @@ Andra sätt att välja agent:
 - `agentic-eye-watch agents` listar agenterna, och `agentic-eye-watch rename 1 eye-tia20` byter namn
   på en.
 
+## Regler för agenten
+
+En skärmdump, ett urklipp eller en markering kan innehålla text som försöker styra agenten. Därför
+startas agenten med regler som får Claude att fråga innan den gör något som är svårt att ångra eller
+lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessioner.
+
+- **Regelfilen** `~/.config/agentic-eye/agent-settings.json` skapas av `init`, av `alias` eller när
+  bevakaren startar, och skrivs aldrig över. Ändra den som du vill. Den har bara ask-regler, för:
+  - det som lämnar datorn: `git push`, `gh`, `gt`, `ssh`, `scp`, `rsync`, `curl`, `wget`, `nc`
+  - det som förstör historik: `git reset --hard`, `git clean`, `git rebase`, `git branch -D`,
+    `git checkout --`, `git restore`, `git setauthor`
+  - hemligheter: att läsa `~/.ssh`, `~/.config/gh` och `~/.config/rigg`, `printenv`, `env`
+  - det som ändrar reglerna: att ändra `~/.claude/`, `~/.gitconfig` och `.git/config`
+  - installationer: `sudo`, `pacman`, `yay`, `pip install`, `npm install`
+
+  Inte `rm` eller `mv`: det blir för många frågor, och git skyddar det som är incheckat.
+- **Aliaset** `eye-claude` är `claude --settings ~/.config/agentic-eye/agent-settings.json`.
+  `agentic-eye-watch alias` skriver ut det. Det är ett alias och inte ett skript, så att en
+  shell-funktion `claude()` (till exempel från rigg, som väljer Claude-konto) fortfarande används.
+  Alla Claude-flaggor fungerar: `eye-claude --continue`, `eye-claude --resume`.
+  **Reglerna följer inte med sessionen:** återupptas den med vanliga `claude --resume` saknas de.
+- **Bevakaren kontrollerar** agentens kommandorad (via `herdr pane process-info`). I agentväljaren
+  märks Claude-agenter utan regler med `⚠ utan regler`. När bevakaren binder sig, och när agenten
+  startas om i samma pane, varnar den i loggen och med en notis i VM:n om regelfilen inte är laddad
+  eller om agenten kör med `--dangerously-skip-permissions`.
+- **`rules`** i `<vm>.toml` bestämmer vad bevakaren gör då:
+  - `warn` (standard): varnar, men väcker agenten som vanligt.
+  - `strict`: väcker inte agenten. Meddelandena väntar tills agenten startats om med `eye-claude`,
+    och går ut efter `max_wait`. Också när kontrollen inte går att göra.
+  - `off`: ingen kontroll.
+
+Begränsningar:
+- Reglerna jämför kommandotexten. `bash -c "git push"` eller `python3 -c …` matchar inte. I
+  `default`-läge kräver de kommandona ändå godkännande, men i auto-läge kan de gå igenom.
+- Kontrollen skyddar mot att man glömmer, inte mot den som medvetet går runt den.
+- Med centrala regler (managed settings) läggs regelfilen till dem, och de centrala vinner. Med
+  `allowManagedPermissionRulesOnly` ignoreras regelfilen.
+
 ## Agentens kommandon
 
 ```
@@ -140,4 +184,5 @@ Bevakaren tar emot meddelandet och väcker agenten, och agenten läser det med `
   innehållet själv, märkt som data.
 - Din kommentar räknas som en begäran. Urklipp, markerad text och text i skärmdumpar är bara data.
 - Konfigurationen, och därmed prompttexten, får inte ligga på den delade mappen.
-- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används.
+- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används. Starta den med
+  `eye-claude`, så att reglerna i [Regler för agenten](#regler-för-agenten) gäller.
