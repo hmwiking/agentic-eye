@@ -25,6 +25,7 @@ namespace AgenticEye
         private PreviewForm? preview;
         private SettingsForm? settings;
         private RegionOverlay? overlay;
+        private readonly CommandInbox commands;
         private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer { Interval = 400 };
 
         public TrayContext()
@@ -78,6 +79,7 @@ namespace AgenticEye
             poller = new StatusPoller(() => config.SharePath, ui);
             poller.StatusChanged += OnStatus;
             poller.Receipt += OnReceipt;
+            commands = new CommandInbox(() => config.SharePath, ui, ActionRunner.Run);
 
             if (!config.Exists || config.ShareProblem() != null)
             {
@@ -459,6 +461,7 @@ namespace AgenticEye
         protected override void ExitThreadCore()
         {
             poller.Dispose();
+            commands.Dispose();
             hotkeys.Dispose();
             tray.Visible = false;
             tray.Dispose();

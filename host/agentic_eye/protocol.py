@@ -423,6 +423,27 @@ def write_command(share, action, body, payload=(), ttl=600, cmd_id=None):
     return cmd_id
 
 
+MAX_CLIP_TEXT = 512 * 1024
+MAX_PAYLOAD = 25 * 1024 * 1024
+
+
+def command_receipt(share, cmd_id):
+    """VM:ns kvitto för ett kommando: ("done"|"failed"|"answer", orsak) eller (None, None)."""
+    folder = Path(share) / TO_USER
+    for state in ("failed", "done", "answer"):
+        path = folder / f"{cmd_id}.{state}"
+        if path.is_file() and not path.is_symlink():
+            reason = None
+            try:
+                for line in read_limited(path, 64 * 1024).decode("utf-8", "replace").splitlines():
+                    if line.startswith("reason="):
+                        reason = clean_text(line[7:], 300)
+            except (OSError, ProtocolError):
+                pass
+            return state, reason
+    return None, None
+
+
 def write_status_file(share, status):
     """
     Värdens hjärtslag som en NY fil varje gång (status-<ms>.json), och de äldre tas bort.

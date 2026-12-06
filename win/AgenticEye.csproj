@@ -47,6 +47,8 @@
     <Compile Include="Clip\SelectionGrabber.cs" />
     <Compile Include="Protocol\OutboxWriter.cs" />
     <Compile Include="Protocol\StatusPoller.cs" />
+    <Compile Include="Protocol\CommandInbox.cs" />
+    <Compile Include="Protocol\ActionRunner.cs" />
     <Compile Include="UI\TerminalForm.cs" />
     <Compile Include="UI\ToastForm.cs" />
     <Compile Include="UI\PreviewForm.cs" />

@@ -99,6 +99,16 @@ namespace AgenticEye.Clip
             });
         }
 
+        /// <summary>
+        /// Lägger agentens innehåll i urklippet. Det syns i Win+V (användaren ska kunna se det), men
+        /// laddas aldrig upp till molnurklippet.
+        /// </summary>
+        public static void WriteFromAgent(DataObject data)
+        {
+            data.SetData("CanUploadToCloudClipboard", false, new MemoryStream(new byte[4]));
+            Retry(() => Clipboard.SetDataObject(data, true, 10, 100));
+        }
+
         private static void Retry(Action action)
         {
             for (int attempt = 0; ; attempt++)

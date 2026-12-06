@@ -3,6 +3,8 @@
   eye read [--peek] [--id ID]   visa olästa meddelanden från VM:n (och markera dem lästa)
   eye list                      lista olästa och nyligen lästa meddelanden
   eye status                    bevakarens och VM-appens status
+  eye clip TEXT | --stdin | --file F | --image F.png | --files F...   lägg i användarens urklipp i VM:n
+  eye notify [--title T] [--level info|warn|error] TEXT              visa en notis i VM:n
 
 VM:n väljs med --vm, annars $EYE_VM, annars den VM vars bevakare är bunden till den här herdr-panen
 ($HERDR_PANE_ID). eye gissar aldrig.
@@ -196,6 +198,84 @@ def cmd_status(config, _args):
     return 0
 
 
+def _vm_alive(config):
+    """VM-appens hjärtslag, mätt med filens ändringstid på värden (inte VM:ns klocka)."""
+    vm_file = config.share / p.VM_STATUS
+    return vm_file.is_file() and p.age_seconds(vm_file) < 30
+
+
+def _send(config, action, body, payload, args):
+    if not (config.share / p.TO_USER).is_dir():
+        print(f"eye: {config.share / p.TO_USER} saknas", file=sys.stderr)
+        return 1
+    if not _vm_alive(config):
+        print("eye: varning: VM-appen har inte hörts av på 30 s. Kommandot väntar i högst "
+              f"{args.ttl} s på att den startar.", file=sys.stderr)
+    cmd_id = p.write_command(config.share, action, body, payload, ttl=args.ttl)
+    if not args.wait:
+        print(f"skickat {action} till VM:n {config.vm}: {cmd_id}")
+        return 0
+    deadline = time.time() + args.wait
+    while time.time() < deadline:
+        state, reason = p.command_receipt(config.share, cmd_id)
+        if state == "done":
+            print(f"{action} utfört i VM:n {config.vm}: {cmd_id}")
+            return 0
+        if state == "failed":
+            print(f"eye: VM:n kunde inte utföra {action}: {reason or 'okänt fel'}", file=sys.stderr)
+            return 1
+        time.sleep(0.5)
+    print(f"eye: inget kvitto från VM:n inom {args.wait} s ({cmd_id}). Kommandot ligger kvar.", file=sys.stderr)
+    return 2
+
+
+def cmd_clip(config, args):
+    sources = [x for x in (args.text, args.stdin or None, args.file, args.image, args.files) if x]
+    if len(sources) != 1:
+        print("eye clip: ange exakt en av TEXT, --stdin, --file, --image och --files", file=sys.stderr)
+        return 2
+    payload = []
+    if args.image:
+        path = Path(args.image)
+        if path.suffix.lower() != ".png" or not path.is_file() or path.stat().st_size > p.MAX_PAYLOAD:
+            print("eye clip: --image måste vara en PNG-fil på högst 25 MB", file=sys.stderr)
+            return 2
+        payload.append(("image.png", path))
+        body = {"image": "image.png"}
+    elif args.files:
+        names, taken = [], set()
+        for f in args.files:
+            path = Path(f)
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > p.MAX_PAYLOAD:
+                print(f"eye clip: {f} är inte en vanlig fil på högst 25 MB", file=sys.stderr)
+                return 2
+            name = path.name
+            if not p.valid_name(name) or name.lower() in taken:
+                print(f"eye clip: filnamnet {name!r} är inte tillåtet (eller dubbelt), byt namn först", file=sys.stderr)
+                return 2
+            taken.add(name.lower())
+            names.append(name)
+            payload.append((name, path))
+        body = {"files": names}
+    else:
+        if args.stdin:
+            text = sys.stdin.read()
+        elif args.file:
+            text = Path(args.file).read_text(encoding="utf-8")
+        else:
+            text = args.text
+        if len(text.encode("utf-8")) > p.MAX_CLIP_TEXT:
+            print(f"eye clip: texten är större än {p.MAX_CLIP_TEXT // 1024} KB", file=sys.stderr)
+            return 2
+        body = {"text": text}
+    return _send(config, "clip", body, payload, args)
+
+
+def cmd_notify(config, args):
+    body = {"title": p.clean_text(args.title, 80), "body": p.clean_text(args.text, 2000), "level": args.level}
+    return _send(config, "notify", body, [], args)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="eye", description="agentic-eye för agenten.")
     parser.add_argument("--vm")
@@ -205,13 +285,27 @@ def main(argv=None):
     read.add_argument("--id")
     sub.add_parser("list", help="lista meddelanden")
     sub.add_parser("status", help="bevakarens och VM-appens status")
+    clip = sub.add_parser("clip", help="lägg text, en bild eller filer i användarens urklipp i VM:n")
+    clip.add_argument("text", nargs="?")
+    clip.add_argument("--stdin", action="store_true", help="läs texten från stdin")
+    clip.add_argument("--file", help="läs texten från en fil (UTF-8)")
+    clip.add_argument("--image", help="en PNG-bild")
+    clip.add_argument("--files", nargs="+", help="filer som läggs i VM:ns Hämtade filer och i urklippet")
+    notify = sub.add_parser("notify", help="visa en notis i VM:n")
+    notify.add_argument("text")
+    notify.add_argument("--title", default="agenten")
+    notify.add_argument("--level", choices=("info", "warn", "error"), default="info")
+    for command in (clip, notify):
+        command.add_argument("--wait", type=int, default=0, metavar="S", help="vänta högst S sekunder på kvitto")
+        command.add_argument("--ttl", type=int, default=600, help="sekunder kommandot gäller (standard 600)")
     args = parser.parse_args(argv)
     try:
         config = p.load_config(resolve_vm(args.vm))
     except (ValueError, OSError) as e:
         print(f"eye: {e}", file=sys.stderr)
         return 1
-    return {"read": cmd_read, "list": cmd_list, "status": cmd_status}[args.command](config, args)
+    commands = {"read": cmd_read, "list": cmd_list, "status": cmd_status, "clip": cmd_clip, "notify": cmd_notify}
+    return commands[args.command](config, args)
 
 
 if __name__ == "__main__":
