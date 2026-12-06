@@ -4,7 +4,10 @@ using System.Runtime.InteropServices;
 
 namespace AgenticEye
 {
-    /// <summary>Ritar pixel-ögat (16×16) i en given färg. Färgen visar bevakarens och agentens status.</summary>
+    /// <summary>
+    /// Ritar pixel-ögat (16×16) i en given färg. Färgen visar bevakarens och agentens status.
+    /// Ögat ligger på en mörk ruta med rundade hörn, så att det syns även i Windows ljusa läge.
+    /// </summary>
     internal static class PixelIcon
     {
         private static readonly string[] Eye =
@@ -34,7 +37,8 @@ namespace AgenticEye
             {
                 for (int x = 0; x < 16; x++)
                 {
-                    bitmap.SetPixel(x, y, Eye[y][x] == '#' ? color : Color.Transparent);
+                    Color pixel = Eye[y][x] == '#' ? color : Corner(x, y) ? Color.Transparent : Theme.Background;
+                    bitmap.SetPixel(x, y, pixel);
                 }
             }
 
@@ -47,6 +51,13 @@ namespace AgenticEye
             {
                 DestroyIcon(handle);
             }
+        }
+
+        // Rundade hörn: tre pixlar i varje hörn lämnas genomskinliga.
+        private static bool Corner(int x, int y)
+        {
+            int cx = Math.Min(x, 15 - x), cy = Math.Min(y, 15 - y);
+            return cx + cy < 2;
         }
 
         [DllImport("user32.dll")]
