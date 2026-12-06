@@ -15,6 +15,15 @@ namespace AgenticEye.Protocol
         public Dictionary<string, object?> Body { get; set; } = new Dictionary<string, object?>();
         public Dictionary<string, byte[]> Payload { get; } = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         public List<string> PayloadOrder { get; } = new List<string>();
+
+        /// <summary>Roten i den delade mappen (för svar som skrivs som meddelanden till agenten).</summary>
+        public string Share { get; set; } = "";
+
+        /// <summary>Kvitterar ett kommando som besvaras senare (ask): null = .done, annars .failed med orsaken.</summary>
+        public Action<string?> Complete { get; set; } = _ => { };
+
+        /// <summary>Skriver &lt;id&gt;.answer (JSON). Bara för ask.</summary>
+        public Action<string> Answer { get; set; } = _ => { };
     }
 
     /// <summary>
@@ -24,6 +33,9 @@ namespace AgenticEye.Protocol
     /// </summary>
     internal sealed class CommandInbox : IDisposable
     {
+        /// <summary>Returneras av execute när kommandot kvitteras senare, via Complete eller Answer.</summary>
+        public const string Pending = "\u0000pending";
+
         private const int StaleRetrySeconds = 30;
         private const long MaxCommand = 1024 * 1024;
         private const long MaxPayload = 25L * 1024 * 1024;
@@ -115,6 +127,9 @@ namespace AgenticEye.Protocol
                     handled.Add(id);
                     firstSeen.Remove(id);
                     AppLog.Write($"kommando {id}: {command.Action}");
+                    command.Share = root;
+                    command.Complete = problem => ThreadPool.QueueUserWorkItem(__ => Finish(folder, id, problem));
+                    command.Answer = json => ThreadPool.QueueUserWorkItem(__ => WriteAnswer(folder, id, json));
                     ui.Post(_ =>
                     {
                         string? problem;
@@ -127,7 +142,7 @@ namespace AgenticEye.Protocol
                             problem = e.Message;
                         }
 
-                        ThreadPool.QueueUserWorkItem(__ => Finish(folder, id, problem));
+                        if (problem != Pending) command.Complete(problem);
                     }, null);
                 }
             }
@@ -179,6 +194,19 @@ namespace AgenticEye.Protocol
             catch (Exception e)
             {
                 AppLog.Write($"kommando {id}: kunde inte skriva kvitto: {e.Message}");
+            }
+        }
+
+        private static void WriteAnswer(string folder, string id, string json)
+        {
+            try
+            {
+                SafePaths.AtomicWrite(Path.Combine(folder, id + ".answer"), Encoding.UTF8.GetBytes(json));
+                AppLog.Write($"kommando {id}: besvarat");
+            }
+            catch (Exception e)
+            {
+                AppLog.Write($"kommando {id}: kunde inte skriva svaret: {e.Message}");
             }
         }
 

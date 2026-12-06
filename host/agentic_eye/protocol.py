@@ -444,6 +444,23 @@ def command_receipt(share, cmd_id):
     return None, None
 
 
+def read_answer(share, cmd_id):
+    """VM:ns svar på ask: {"choice": str|None, "text": str, "message": id|None}, eller None."""
+    path = Path(share) / TO_USER / f"{cmd_id}.answer"
+    try:
+        data = json.loads(read_limited(path, 64 * 1024))
+    except (OSError, ValueError, ProtocolError):
+        return None
+    if not isinstance(data, dict) or data.get("v") != 1:
+        return None
+    choice = data.get("choice")
+    text = data.get("text") or ""
+    message = data.get("message")
+    return {"choice": clean_text(choice, 40) if isinstance(choice, str) and choice else None,
+            "text": clean_text(text, 4000) if isinstance(text, str) else "",
+            "message": message if isinstance(message, str) and valid_id(message) else None}
+
+
 def write_status_file(share, status):
     """
     Värdens hjärtslag som en NY fil varje gång (status-<ms>.json), och de äldre tas bort.

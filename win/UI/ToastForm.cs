@@ -72,10 +72,11 @@ namespace AgenticEye.UI
         }
 
         /// <summary>Fel stannar tills man klickar bort dem. Annat försvinner efter några sekunder.</summary>
-        public static void Show(string title, string body, ToastLevel level = ToastLevel.Info)
+        /// <param name="seconds">Hur länge den visas. null: efter nivån. 0: tills man klickar bort den.</param>
+        public static void Show(string title, string body, ToastLevel level = ToastLevel.Info, int? seconds = null)
         {
-            int seconds = level switch { ToastLevel.Error => 0, ToastLevel.Warn => 10, _ => 5 };
-            var toast = new ToastForm(title, body, level, seconds);
+            int shown = seconds ?? level switch { ToastLevel.Error => 0, ToastLevel.Warn => 10, _ => 5 };
+            var toast = new ToastForm(title, body, level, shown);
             toast.FormClosed += (_, _) =>
             {
                 Open.Remove(toast);

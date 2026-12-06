@@ -20,6 +20,7 @@ Status: v1 fungerar på Windows 11 (Windows 10 är inte testat än).
 | urklippet: text, bild eller filer | bild i urklippet (`eye clip --image`) |
 | markerad text, utan att ditt urklipp ändras | filer i urklippet (`eye clip --files`) |
 | meddelande, med filer som dras in | notis (`eye notify`) |
+| svar på agentens frågor | fråga med knappar och fritext (`eye ask`) |
 
 Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter ger ny rad, Esc avbryter.
 
@@ -120,6 +121,7 @@ eye clip "text"                  lägg text i användarens urklipp (också --std
 eye clip --image bild.png        lägg en bild i urklippet
 eye clip --files a.txt b.pdf     spara filer i Hämtade filer\agentic-eye och lägg dem i urklippet
 eye notify --title T "text"      visa en notis (--level info|warn|error)
+eye ask "Fråga?" --choice Ja --choice Nej [--free] [--wait 300]   fråga användaren
 ```
 
 `--wait 15` väntar på kvitto från VM:n. Filnamn får bara innehålla ASCII, se `PROTOCOL.md`.
