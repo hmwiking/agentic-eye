@@ -315,6 +315,8 @@ namespace AgenticEye
             }
 
             Changed?.Invoke();
+            // Gränserna gäller hela tiden, inte bara vid start: städa efter varje ny post, i bakgrunden.
+            System.Threading.Tasks.Task.Run(Prune);
 
             Prune();
         }
