@@ -501,6 +501,15 @@ class CommandTests(Base):
         self.assertNotIn("VM-appen har inte hörts av", err)
 
 
+class BannerTests(unittest.TestCase):
+    def test_banner_never_wider_than_terminal(self):
+        from agentic_eye.style import Paint, banner
+        fields = [("vm", "tia"), ("delad mapp", "/home/u/" + "x" * 80), ("agent", "eye-tia · wT:p8")]
+        for width in (20, 30, 45, 50, 70, 75, 80, 120):
+            for line in banner(Paint(False), "0.1.0", fields, width=width).splitlines():
+                self.assertLessEqual(len(line), width, f"bredd {width}: {line!r}")
+
+
 class CleanupTests(Base):
     """Städningen i den delade mappen: inget får växa obegränsat."""
 
