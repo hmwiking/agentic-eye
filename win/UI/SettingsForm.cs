@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace AgenticEye.UI
+{
+    /// <summary>Delad mapp, snabbkommandon, installation och diagnos.</summary>
+    internal sealed class SettingsForm : TerminalForm
+    {
+        private readonly Config config;
+        private readonly TextBox share;
+        private readonly Label shareStatus;
+        private readonly Dictionary<string, TextBox> hotkeyBoxes = new Dictionary<string, TextBox>();
+        private readonly Dictionary<string, Label> hotkeyStatus = new Dictionary<string, Label>();
+
+        public event Action? InstallRequested;
+        public event Action? DiagnoseRequested;
+
+        public SettingsForm(Config config, Dictionary<string, string> problems)
+        {
+            this.config = config;
+            Heading = "AGENTIC-EYE · INSTÄLLNINGAR";
+            Text = "agentic-eye · inställningar";
+            KeyPreview = true;
+            ShowInTaskbar = true;
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Size = new Size(Math.Min(760, area.Width - 40), Math.Min(560, area.Height - 40));
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoScroll = true, BackColor = Color.Transparent };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 240));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            Controls.Add(layout);
+
+            Section(layout, "DELAD MAPP", "roten som värden ser, med to-agent och to-user i");
+            share = MakeTextBox();
+            share.Text = config.SharePath;
+            share.Dock = DockStyle.Fill;
+            var browse = MakeButton("välj…");
+            browse.Click += (_, _) =>
+            {
+                using var dialog = new FolderBrowserDialog { SelectedPath = share.Text, Description = "Roten för agentic-eye i den delade mappen" };
+                if (dialog.ShowDialog(this) == DialogResult.OK) share.Text = dialog.SelectedPath;
+            };
+            layout.Controls.Add(MakeLabel("mapp", Theme.Dim));
+            layout.Controls.Add(share);
+            layout.Controls.Add(browse);
+            shareStatus = MakeLabel("", Theme.Dim, 9f);
+            layout.Controls.Add(new Label { AutoSize = true });
+            layout.Controls.Add(shareStatus);
+            layout.SetColumnSpan(shareStatus, 2);
+            share.TextChanged += (_, _) => CheckShare();
+            CheckShare();
+
+            Section(layout, "SNABBKOMMANDON", "Ctrl/Shift/Alt + tangent · inga Win-kombinationer · Ctrl+Alt kräver Shift (AltGr)");
+            foreach (string action in Config.Actions)
+            {
+                var box = MakeTextBox();
+                box.Text = config.Hotkeys[action];
+                box.Dock = DockStyle.Fill;
+                var label = MakeLabel(problems.TryGetValue(action, out string? p) ? $"✗ {p}" : "✓", problems.ContainsKey(action) ? Theme.Amber : Theme.Bright, 9f);
+                label.MaximumSize = new Size(300, 0);
+                box.TextChanged += (_, _) =>
+                {
+                    string? error = Hotkeys.Parse(box.Text, out _, out _);
+                    label.Text = error == null ? "· sparas" : $"✗ {error}";
+                    label.ForeColor = error == null ? Theme.Dim : Theme.Amber;
+                };
+                layout.Controls.Add(MakeLabel(Config.ActionLabels[action], Theme.Pale));
+                layout.Controls.Add(box);
+                layout.Controls.Add(label);
+                hotkeyBoxes[action] = box;
+                hotkeyStatus[action] = label;
+            }
+
+            Section(layout, "SYSTEM", $"{OsInfo.Name} · build {OsInfo.Build} · .NET release {OsInfo.DotNetRelease}");
+            var buttons = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 8, 0, 0) };
+            var save = MakeButton("SPARA");
+            save.Click += (_, _) => SaveAndClose();
+            var install = MakeButton("INSTALLERA + AUTOSTART");
+            install.Click += (_, _) => InstallRequested?.Invoke();
+            var diagnose = MakeButton("DIAGNOS");
+            diagnose.Click += (_, _) => DiagnoseRequested?.Invoke();
+            var close = MakeButton("STÄNG");
+            close.Click += (_, _) => Close();
+            buttons.Controls.AddRange(new Control[] { save, install, diagnose, close });
+            layout.Controls.Add(buttons);
+            layout.SetColumnSpan(buttons, 3);
+            if (Install.IsInstalledCopy)
+            {
+                install.Enabled = false;
+                install.Text = "INSTALLERAD";
+            }
+
+            AcceptButton = save;
+        }
+
+        private static void Section(TableLayoutPanel layout, string title, string note)
+        {
+            var label = MakeLabel($"» {title}", Theme.Bright, 10f, FontStyle.Bold);
+            label.Margin = new Padding(0, 12, 0, 0);
+            layout.Controls.Add(label);
+            layout.SetColumnSpan(label, 3);
+            var sub = MakeLabel(note, Theme.Dim, 9f);
+            layout.Controls.Add(sub);
+            layout.SetColumnSpan(sub, 3);
+        }
+
+        private void CheckShare()
+        {
+            var probe = new Config { SharePath = share.Text.Trim() };
+            string? problem = probe.ShareProblem();
+            shareStatus.Text = problem == null ? "✓ hittad" : $"✗ {problem}";
+            shareStatus.ForeColor = problem == null ? Theme.Bright : Theme.Amber;
+        }
+
+        private void SaveAndClose()
+        {
+            foreach (var pair in hotkeyBoxes)
+            {
+                if (Hotkeys.Parse(pair.Value.Text, out _, out _) != null)
+                {
+                    pair.Value.Focus();
+                    return;
+                }
+            }
+
+            config.SharePath = share.Text.Trim();
+            foreach (var pair in hotkeyBoxes)
+            {
+                config.Hotkeys[pair.Key] = pair.Value.Text.Trim();
+            }
+
+            config.Save();
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                Close();
+                return true;
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+    }
+}

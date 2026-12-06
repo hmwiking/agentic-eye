@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    agentic-eye.exe: systemfältsappen i Windows-VM:n. Byggs på Linux med tools/build.sh.
+    Referensassemblyerna för net48 hämtas av SDK:n (Microsoft.NETFramework.ReferenceAssemblies),
+    och exe-filen har inga beroenden vid körning utöver .NET Framework 4.8.
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>agentic-eye</AssemblyName>
+    <RootNamespace>AgenticEye</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>agentic-eye</Product>
+    <!-- PerMonitorV2, supportedOS för Windows 10/11 och Common Controls v6. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Ingen .exe.config: appen ska vara en enda exe. -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Theme.cs" />
+    <Compile Include="PixelIcon.cs" />
+    <Compile Include="TrayContext.cs" />
+    <Compile Include="Native.cs" />
+    <Compile Include="AppLog.cs" />
+    <Compile Include="OsInfo.cs" />
+    <Compile Include="Json.cs" />
+    <Compile Include="SafePaths.cs" />
+    <Compile Include="Config.cs" />
+    <Compile Include="Hotkeys.cs" />
+    <Compile Include="Install.cs" />
+    <Compile Include="Diagnostics.cs" />
+    <Compile Include="Capture\ScreenCapture.cs" />
+    <Compile Include="Protocol\OutboxWriter.cs" />
+    <Compile Include="Protocol\StatusPoller.cs" />
+    <Compile Include="UI\TerminalForm.cs" />
+    <Compile Include="UI\ToastForm.cs" />
+    <Compile Include="UI\PreviewForm.cs" />
+    <Compile Include="UI\SettingsForm.cs" />
+  </ItemGroup>
+
+</Project>

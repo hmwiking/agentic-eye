@@ -1,0 +1,98 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace AgenticEye
+{
+    /// <summary>Samma regler som host/agentic_eye/protocol.py: ID, filnamn och säker skrivning.</summary>
+    internal static class SafePaths
+    {
+        private static readonly Regex IdRe = new Regex(@"^\d{8}T\d{6}Z-[a-z0-9]{6}$", RegexOptions.CultureInvariant);
+        private static readonly Regex NameRe = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._ ()-]{0,99}$", RegexOptions.CultureInvariant);
+        private static readonly Regex Reserved = new Regex(@"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        private const string Alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+        public static string NewId()
+        {
+            var bytes = new byte[6];
+            using (var rng = RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+
+            var sb = new StringBuilder(DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'-", System.Globalization.CultureInfo.InvariantCulture));
+            foreach (byte b in bytes)
+            {
+                sb.Append(Alphabet[b % Alphabet.Length]);
+            }
+
+            return sb.ToString();
+        }
+
+        public static bool ValidId(string? id) => id != null && IdRe.IsMatch(id);
+
+        public static bool ValidName(string? name) =>
+            name != null && NameRe.IsMatch(name) && !name.EndsWith(".", StringComparison.Ordinal)
+            && !name.EndsWith(" ", StringComparison.Ordinal) && !name.Contains("..") && !Reserved.IsMatch(name);
+
+        public static string IsoNow() => IsoTime(DateTime.UtcNow);
+
+        public static string IsoTime(DateTime utc) =>
+            utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
+        public static string Sha256(byte[] data)
+        {
+            using var sha = SHA256.Create();
+            var sb = new StringBuilder(64);
+            foreach (byte b in sha.ComputeHash(data))
+            {
+                sb.Append(b.ToString("x2"));
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>Skriver till en .tmp-fil och döper om. Skriver aldrig över en befintlig fil.</summary>
+        public static void AtomicWrite(string path, byte[] data)
+        {
+            if (File.Exists(path))
+            {
+                throw new IOException($"finns redan: {Path.GetFileName(path)}");
+            }
+
+            string tmp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
+            using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write))
+            {
+                stream.Write(data, 0, data.Length);
+                stream.Flush(true);
+            }
+
+            File.Move(tmp, path);
+        }
+
+        /// <summary>Skriver över en hjärtslagsfil: först .tmp, sedan ersätts den gamla.</summary>
+        public static void AtomicReplace(string path, byte[] data)
+        {
+            string tmp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
+            File.WriteAllBytes(tmp, data);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    // File.Replace fungerar inte alltid på hgfs: ta bort och flytta i stället.
+                    File.Delete(path);
+                }
+
+                File.Move(tmp, path);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
+        }
+    }
+}
