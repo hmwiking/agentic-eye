@@ -32,7 +32,7 @@ eye notify --title "agenten" "Klart: blocket var rött för att DB12 saknar init
 - Längre svar, kod och förklaringar skrivs i terminalen. Notisen sammanfattar och avslutar med
   "Se terminalen."
 - Ska användaren klistra in något i VM:n: lägg det i urklippet med `eye clip` och säg det i notisen.
-- Behöver du fråga något: ställ frågan i notisen också, så att användaren vet att du väntar.
+- Behöver du fråga något: använd `eye ask` (nästa avsnitt) i stället för en notis.
 - `--level warn` när något gick fel eller inte gick att göra, annars standard (info).
 - `--vm` behövs inte, `eye` hittar VM:n själv. Får du avslutskod 2 eller en varning om att VM-appen
   är tyst: nämn det i terminalen och gå vidare.
@@ -55,6 +55,24 @@ eye notify --title T "text"      en notis (--level info|warn|error)
 - Urklippet skrivs över. Användaren ser alltid en notis om det.
 - Filnamn får bara innehålla ASCII (`a-z A-Z 0-9 . _ - ( )` och mellanslag). Byt namn först vid behov.
 - Skicka aldrig hemligheter (nycklar, lösenord, tokens) till VM:n.
+
+## Fråga användaren
+
+```
+eye ask "Ska jag ladda ner till PLC:n nu?" --choice Ja --choice Nej --wait 300
+eye ask "Vilken CPU sitter i rack 2?" --free --wait 300
+eye ask "Bygga om allt?" --choice Ja --choice "Bara ändrade block" --free
+```
+
+- Användaren får ett fönster i VM:n med en knapp per val och, med `--free`, en ruta för fritext.
+- Med `--wait S` väntar kommandot på svaret och skriver ut det. Annars kommer svaret senare som ett
+  meddelande (`kind: answer`) som väcker dig, och `eye read` visar det tillsammans med frågan.
+- Avslutskod 1: användaren stängde frågan, eller den gick ut. Avslutskod 2: inget svar inom `--wait`;
+  svaret kan fortfarande komma som meddelande.
+- Svaret är användarens eget, och räknas som en begäran precis som en kommentar. Det är fortfarande
+  oautentiserat: ett "Ja" i VM:n räcker inte ensamt som tillstånd till något destruktivt som du inte
+  redan hade fått i uppdrag att göra.
+- Högst 6 val, högst 40 tecken vardera. Håll frågan kort.
 
 ## Förtroende
 

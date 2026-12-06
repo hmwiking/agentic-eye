@@ -115,8 +115,17 @@ Kommandot får vara högst 1 MB.
   varje urklipp från agenten visas med en notis.
 - Kvittot är `.done` (tom fil) eller `.failed` med raden `reason=…`. `eye --wait` väntar på det.
 - Städning (värden): `<id>.d/` tas bort en timme efter kvittot, resten av `to-user/` efter `receipt_days`.
-- Svar på `ask` skrivs både som `<id>.answer` och som ett meddelande med `kind: "answer"` och
-  `in_reply_to`, så att agenten väcks.
+- `ask` visas som ett fönster med en knapp per val (högst 6, högst 40 tecken), en fritextruta om
+  `free_text` är sant och en nedräkning från `timeout_s` (10 s–1 dygn). Fönstret tar inte fokus.
+  Svaret skrivs på två sätt:
+  - som ett meddelande till `to-agent/` med `kind: "answer"`, `in_reply_to: "<kommandots id>"` och
+    `comment` = valet, eller fritexten, eller valet och fritexten på var sin rad. Det väcker agenten.
+  - som `<id>.answer`: `{"v": 1, "choice": "Ja"|null, "text": "…", "message": "<meddelandets id>"|null}`.
+    `eye ask --wait` läser den och markerar meddelandet läst, så att agenten inte väcks en gång till.
+
+  Stängs fönstret utan svar, eller går tiden ut, blir det `.failed` med orsaken.
+  `eye read` visar frågan bredvid svaret. Frågan läses ur `to-user/<id>.cmd`, så den är agentens egen
+  text och inte VM:ns.
 
 ## Hjärtslag
 

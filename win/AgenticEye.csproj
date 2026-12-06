@@ -53,6 +53,7 @@
     <Compile Include="UI\ToastForm.cs" />
     <Compile Include="UI\PreviewForm.cs" />
     <Compile Include="UI\SettingsForm.cs" />
+    <Compile Include="UI\AskForm.cs" />
   </ItemGroup>
 
 </Project>
