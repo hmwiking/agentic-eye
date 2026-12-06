@@ -13,6 +13,8 @@ namespace AgenticEye.UI
         private readonly TextBox comment;
         private readonly Label status;
         private readonly Label hint;
+        private readonly Label meta;
+        private readonly string metaBase;
         private readonly Image? image;
 
         public OutgoingMessage Message { get; }
@@ -77,7 +79,8 @@ namespace AgenticEye.UI
 
             var size = image != null ? $"{image.Width}×{image.Height} px · " : text != null ? $"{text.Length} tecken · " : "";
             var source = string.IsNullOrEmpty(message.WindowTitle) ? "" : $"fönster: {Trim(message.WindowTitle!, 60)}";
-            var meta = MakeLabel($"{size}{source}", Theme.Dim, 9f);
+            metaBase = $"{size}{source}";
+            meta = MakeLabel(metaBase, Theme.Dim, 9f);
             meta.Margin = new Padding(0, 6, 0, 4);
             layout.Controls.Add(meta, 0, 1);
 
@@ -105,11 +108,63 @@ namespace AgenticEye.UI
             layout.Controls.Add(footer, 0, 3);
 
             ShowLink(link);
+            UpdateMeta();
+
+            // Dra filer från Utforskaren till fönstret för att bifoga dem.
+            AllowDrop = true;
+            foreach (Control c in AllControls(this)) c.AllowDrop = true;
+            DragEnter += OnDragEnter;
+            DragDrop += OnDragDrop;
+            foreach (Control c in AllControls(this))
+            {
+                c.DragEnter += OnDragEnter;
+                c.DragDrop += OnDragDrop;
+            }
             Shown += (_, _) =>
             {
                 Activate();
                 comment.Focus();
             };
+        }
+
+        private static System.Collections.Generic.IEnumerable<Control> AllControls(Control root)
+        {
+            foreach (Control c in root.Controls)
+            {
+                yield return c;
+                foreach (Control child in AllControls(c)) yield return child;
+            }
+        }
+
+        private void OnDragEnter(object? sender, DragEventArgs e)
+        {
+            e.Effect = e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        }
+
+        private void OnDragDrop(object? sender, DragEventArgs e)
+        {
+            if (e.Data?.GetData(DataFormats.FileDrop) is not string[] files) return;
+            try
+            {
+                string listing = TrayContext.AttachFiles(Message, files);
+                AppLog.Write($"bifogade {files.Length} filer via dra och släpp");
+                string? problem = OutboxWriter.Problem(Message);
+                hint.Text = problem ?? "enter skicka · shift+enter ny rad · esc avbryt";
+                hint.ForeColor = problem == null ? Theme.Dim : Theme.Amber;
+                if (listing.Contains("✗")) ToastForm.Show("bifoga", listing, ToastLevel.Warn);
+                UpdateMeta();
+            }
+            catch (Exception ex)
+            {
+                ToastForm.Show("bifoga", ex.Message, ToastLevel.Error);
+            }
+        }
+
+        private void UpdateMeta()
+        {
+            int count = Message.Attachments.Count;
+            string files = count == 0 ? "dra filer hit för att bifoga" : $"{count} bilag{(count == 1 ? "a" : "or")}: " + string.Join(", ", Message.Attachments.ConvertAll(a => a.Name));
+            meta.Text = (metaBase.Length > 0 ? metaBase + " · " : "") + Trim(files, 120);
         }
 
         private static string Trim(string text, int max) => text.Length <= max ? text : text.Substring(0, max - 1) + "…";

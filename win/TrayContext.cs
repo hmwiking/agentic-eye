@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using AgenticEye.Capture;
+using AgenticEye.Clip;
 using AgenticEye.Protocol;
 using AgenticEye.UI;
 
@@ -23,6 +24,8 @@ namespace AgenticEye
         private Dictionary<string, string> hotkeyProblems = new Dictionary<string, string>();
         private PreviewForm? preview;
         private SettingsForm? settings;
+        private RegionOverlay? overlay;
+        private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer { Interval = 400 };
 
         public TrayContext()
         {
@@ -64,6 +67,9 @@ namespace AgenticEye
             {
                 if (e.Button == MouseButtons.Left) Run("message");
             };
+
+            foregroundTimer.Tick += (_, _) => TrackForeground();
+            foregroundTimer.Start();
 
             hotkeys = new Hotkeys();
             hotkeys.Pressed += Run;
@@ -163,6 +169,11 @@ namespace AgenticEye
                 return;
             }
 
+            if (overlay != null)
+            {
+                return;
+            }
+
             try
             {
                 switch (action)
@@ -170,11 +181,28 @@ namespace AgenticEye
                     case "full":
                         CaptureFull();
                         break;
+                    case "window":
+                        CaptureWindow();
+                        break;
+                    case "region":
+                        CaptureRegion();
+                        break;
+                    case "clipboard":
+                        SendContent("clipboard", ClipboardIo.Read(), "urklippet är tomt (eller innehåller något annat än text, bild eller filer)");
+                        break;
+                    case "selection":
+                        var grabbed = SelectionGrabber.Grab();
+                        if (grabbed.Problem != null)
+                        {
+                            AppLog.Write($"markering: {grabbed.Problem}");
+                            ToastForm.Show("markering", grabbed.Problem, ToastLevel.Warn);
+                            return;
+                        }
+
+                        SendContent("selection", grabbed.Content, "inget markerat");
+                        break;
                     case "message":
                         Preview(new OutgoingMessage { Kind = "note" }, null, null);
-                        break;
-                    default:
-                        ToastForm.Show(Config.ActionLabels[action], "Kommer i nästa version av agentic-eye.", ToastLevel.Info);
                         break;
                 }
             }
@@ -189,16 +217,140 @@ namespace AgenticEye
         {
             var (title, process) = Native.ForegroundInfo();
             var bitmap = ScreenCapture.FullDesktop(out Rectangle bounds);
+            PreviewScreenshot("full", bitmap, bounds, title, process);
+        }
+
+        /// <summary>
+        /// Förgrundsfönstret. Från menyn är förgrunden aktivitetsfältet, så då används fönstret som
+        /// hade fokus innan (se TrackForeground).
+        /// </summary>
+        private void CaptureWindow()
+        {
+            IntPtr hwnd = Native.GetForegroundWindow();
+            if (!IsUserWindow(hwnd)) hwnd = lastForeground;
+            var (title, process) = Native.WindowInfo(hwnd);
+            var bitmap = ScreenCapture.Window(hwnd, out Rectangle bounds);
+            PreviewScreenshot("window", bitmap, bounds, title, process);
+        }
+
+        private void CaptureRegion()
+        {
+            var (title, process) = Native.ForegroundInfo();
+            overlay = new RegionOverlay();
+            overlay.Selected += (bitmap, bounds) =>
+            {
+                overlay?.Dispose();
+                overlay = null;
+                PreviewScreenshot("region", bitmap, bounds, title, process);
+            };
+            overlay.Cancelled += () =>
+            {
+                overlay?.Dispose();
+                overlay = null;
+            };
+            overlay.Show();
+        }
+
+        private void PreviewScreenshot(string capture, Bitmap bitmap, Rectangle bounds, string title, string process)
+        {
             var message = new OutgoingMessage
             {
                 Kind = "screenshot",
-                Capture = "full",
+                Capture = capture,
                 WindowTitle = title,
                 Process = process,
                 Rect = new[] { bounds.X, bounds.Y, bounds.Width, bounds.Height },
             };
             message.Attachments.Add(new Attachment("screenshot.png", "image/png", ScreenCapture.ToPng(bitmap)));
             Preview(message, bitmap, null);
+        }
+
+        /// <summary>Urklipp eller markering: text blir clipboard.txt, en bild clipboard.png, filer bifogas.</summary>
+        private void SendContent(string kind, ClipContent content, string emptyMessage)
+        {
+            if (content.IsEmpty)
+            {
+                ToastForm.Show(Config.ActionLabels[kind], emptyMessage, ToastLevel.Warn);
+                return;
+            }
+
+            var (title, process) = Native.ForegroundInfo();
+            var message = new OutgoingMessage { Kind = kind, WindowTitle = title, Process = process };
+            string? listing = null;
+            if (content.Text != null)
+            {
+                message.Attachments.Add(new Attachment("clipboard.txt", "text/plain", System.Text.Encoding.UTF8.GetBytes(content.Text)));
+                listing = content.Text;
+            }
+            else if (content.Image != null)
+            {
+                message.Attachments.Add(new Attachment("clipboard.png", "image/png", ScreenCapture.ToPng(content.Image)));
+            }
+            else
+            {
+                listing = AttachFiles(message, content.Files);
+            }
+
+            Preview(message, content.Image, listing);
+        }
+
+        /// <summary>Bifogar vanliga filer (inte mappar) och returnerar en lista att visa i förhandsvisningen.</summary>
+        public static string AttachFiles(OutgoingMessage message, IEnumerable<string> files)
+        {
+            var taken = new List<string>();
+            foreach (var a in message.Attachments) taken.Add(a.Name);
+            var lines = new List<string>();
+            foreach (string file in files)
+            {
+                var info = new System.IO.FileInfo(file);
+                if (!info.Exists)
+                {
+                    lines.Add($"  ✗ {file} (mappar och saknade filer skickas inte)");
+                    continue;
+                }
+
+                if (info.Length > OutboxWriter.MaxAttachment)
+                {
+                    lines.Add($"  ✗ {file} (större än 25 MB)");
+                    continue;
+                }
+
+                string name = SafePaths.SanitizeName(info.Name, taken);
+                message.Attachments.Add(new Attachment(name, MimeType(info.Extension), System.IO.File.ReadAllBytes(file)));
+                lines.Add($"  ✓ {name}  ({info.Length / 1024.0:0.#} KB)  ← {file}");
+            }
+
+            return "BIFOGADE FILER\n" + string.Join("\n", lines);
+        }
+
+        private static string MimeType(string extension) => extension.ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".gif" => "image/gif",
+            ".bmp" => "image/bmp",
+            ".txt" or ".log" or ".csv" or ".md" or ".xml" or ".json" or ".scl" or ".awl" or ".st" or ".udt" or ".db" => "text/plain",
+            ".pdf" => "application/pdf",
+            _ => "application/octet-stream",
+        };
+
+        private IntPtr lastForeground;
+
+        /// <summary>Minns senaste riktiga fönster med fokus, så att "aktivt fönster" fungerar från menyn.</summary>
+        private void TrackForeground()
+        {
+            IntPtr hwnd = Native.GetForegroundWindow();
+            if (IsUserWindow(hwnd)) lastForeground = hwnd;
+        }
+
+        private static bool IsUserWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            Native.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id) return false;
+            string cls = Native.ClassName(hwnd);
+            return cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd" && cls != "NotifyIconOverflowWindow"
+                && cls != "TopLevelWindowForOverflowXamlIsland" && cls != "Progman" && cls != "WorkerW";
         }
 
         private void Preview(OutgoingMessage message, Image? image, string? text)

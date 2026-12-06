@@ -42,6 +42,9 @@
     <Compile Include="Install.cs" />
     <Compile Include="Diagnostics.cs" />
     <Compile Include="Capture\ScreenCapture.cs" />
+    <Compile Include="Capture\RegionOverlay.cs" />
+    <Compile Include="Clip\ClipboardIo.cs" />
+    <Compile Include="Clip\SelectionGrabber.cs" />
     <Compile Include="Protocol\OutboxWriter.cs" />
     <Compile Include="Protocol\StatusPoller.cs" />
     <Compile Include="UI\TerminalForm.cs" />
