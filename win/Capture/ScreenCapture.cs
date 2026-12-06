@@ -22,7 +22,7 @@ namespace AgenticEye.Capture
         /// <summary>Ett område i skärmkoordinater.</summary>
         public static Bitmap Area(Rectangle bounds)
         {
-            var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
+            var bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(bitmap))
             {
                 g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
@@ -53,7 +53,7 @@ namespace AgenticEye.Capture
 
         public static Bitmap Crop(Bitmap source, Rectangle area)
         {
-            var result = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);
+            var result = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
             using (var g = Graphics.FromImage(result))
             {
                 g.DrawImage(source, new Rectangle(0, 0, area.Width, area.Height), area, GraphicsUnit.Pixel);

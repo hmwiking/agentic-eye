@@ -43,6 +43,7 @@ namespace AgenticEye.UI
                 RowCount = 4,
                 BackColor = Color.Transparent,
             };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, hasContent ? 100 : 0));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, hasContent ? 80 : 140));
