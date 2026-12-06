@@ -161,10 +161,14 @@ namespace AgenticEye
                     long total = 0;
                     foreach (var e in entries) total += e.Bytes;
                     int removed = 0;
-                    foreach (var e in entries)
+                    for (int i = 0; i < entries.Count; i++)
                     {
+                        var e = entries[i];
                         bool old = cutoff != null && string.CompareOrdinal(IdTime(e.Id), cutoff) < 0;
-                        if (!old && total <= limit) break;
+                        // Taket tar aldrig den nyaste posten: det som just skickades finns kvar, även om den
+                        // ensam är över taket. Dagarna gäller den också.
+                        bool newest = i == entries.Count - 1;
+                        if (!old && (total <= limit || newest)) break;
                         Directory.Delete(e.Path, true);
                         total -= e.Bytes;
                         removed++;

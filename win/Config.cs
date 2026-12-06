@@ -48,6 +48,9 @@ namespace AgenticEye
         /// <summary>Historiken: de äldsta posterna tas bort när den blir större än så här. 0 = ingen gräns.</summary>
         public int HistoryMegabytes { get; set; } = 500;
 
+        /// <summary>Minsta tak (utom 0): ett helt meddelande (OutboxWriter.MaxMessage) ska alltid få plats.</summary>
+        public const int MinHistoryMegabytes = (int)(Protocol.OutboxWriter.MaxMessage / (1024 * 1024));
+
         public bool Exists => File.Exists(FilePath);
 
         public string ToAgent => Path.Combine(SharePath, "to-agent");
@@ -66,7 +69,7 @@ namespace AgenticEye
                 config.SharePath = obj.Str("sharePath") ?? config.SharePath;
                 config.ShownWelcome = obj.TryGetValue("shownWelcome", out object? welcome) && welcome is true;
                 if (obj.TryGetValue("historyDays", out object? days) && days is double d && d >= 0) config.HistoryDays = (int)d;
-                if (obj.TryGetValue("historyMegabytes", out object? mb) && mb is double m && m >= 0) config.HistoryMegabytes = (int)m;
+                if (obj.TryGetValue("historyMegabytes", out object? mb) && mb is double m && m >= 0) config.HistoryMegabytes = m == 0 ? 0 : Math.Max(MinHistoryMegabytes, (int)m);
                 var hotkeys = obj.Obj("hotkeys");
                 if (hotkeys != null)
                 {

@@ -78,8 +78,9 @@ namespace AgenticEye.UI
             }
 
             Section(layout, "HISTORIK", $"allt som skickas och tas emot sparas i klartext i {History.Folder}");
-            historyDays = LimitRow(layout, "dagar", config.HistoryDays, "äldre poster tas bort · 0 = ingen gräns");
-            historyMegabytes = LimitRow(layout, "MB", config.HistoryMegabytes, "de äldsta tas bort när historiken blir större · 0 = ingen gräns");
+            historyDays = LimitRow(layout, "dagar", config.HistoryDays, 1, "äldre poster tas bort · 0 = ingen gräns");
+            historyMegabytes = LimitRow(layout, "MB", config.HistoryMegabytes, Config.MinHistoryMegabytes,
+                $"de äldsta tas bort när historiken blir större · minst {Config.MinHistoryMegabytes} · 0 = ingen gräns");
 
             Section(layout, "SYSTEM", $"{OsInfo.Name} · build {OsInfo.Build} · .NET release {OsInfo.DotNetRelease}");
             var buttons = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 8, 0, 0) };
@@ -114,7 +115,7 @@ namespace AgenticEye.UI
             layout.SetColumnSpan(sub, 3);
         }
 
-        private static TextBox LimitRow(TableLayoutPanel layout, string name, int value, string note)
+        private static TextBox LimitRow(TableLayoutPanel layout, string name, int value, int min, string note)
         {
             var box = MakeTextBox();
             box.Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -123,8 +124,8 @@ namespace AgenticEye.UI
             label.MaximumSize = new Size(300, 0);
             box.TextChanged += (_, _) =>
             {
-                bool ok = ParseLimit(box.Text) != null;
-                label.Text = ok ? note : "✗ ett heltal, 0 eller större";
+                bool ok = ParseLimit(box.Text, min) != null;
+                label.Text = ok ? note : min > 1 ? $"✗ 0 eller ett heltal från {min}" : "✗ ett heltal, 0 eller större";
                 label.ForeColor = ok ? Theme.Dim : Theme.Amber;
             };
             layout.Controls.Add(MakeLabel(name, Theme.Pale));
@@ -133,8 +134,10 @@ namespace AgenticEye.UI
             return box;
         }
 
-        private static int? ParseLimit(string text) =>
-            int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : null;
+        /// <summary>0 (ingen gräns) eller ett heltal från min.</summary>
+        private static int? ParseLimit(string text, int min) =>
+            int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)
+                && (n == 0 || n >= min) ? n : null;
 
         private void CheckShare()
         {
@@ -155,7 +158,7 @@ namespace AgenticEye.UI
                 }
             }
 
-            int? days = ParseLimit(historyDays.Text), megabytes = ParseLimit(historyMegabytes.Text);
+            int? days = ParseLimit(historyDays.Text, 1), megabytes = ParseLimit(historyMegabytes.Text, Config.MinHistoryMegabytes);
             if (days == null)
             {
                 historyDays.Focus();

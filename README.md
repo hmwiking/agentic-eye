@@ -59,7 +59,7 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
 **Historik:** appen sparar allt som skickas och tas emot i `%APPDATA%\agentic-eye\history\`, en mapp
 per meddelande med `meta.json` (tid, riktning, typ, text, status) och filerna. **Allt sparas i
 klartext**, också urklipp och markerad text som kan innehålla lösenord. Poster äldre än 30 dagar tas
-bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar.
+bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar (taket är minst 60 MB, 0 = ingen gräns). Den nyaste posten tas aldrig bort av taket.
 
 **Historik…** i menyn öppnar fönstret: listan till vänster (→ skickat, ← från agenten), detaljerna
 till höger med bild, text, svar eller orsak och filer. Sök (Ctrl+F) i texter, rubriker, fönster och
