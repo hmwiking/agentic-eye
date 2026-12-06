@@ -165,12 +165,14 @@ namespace AgenticEye
         {
             if (preview != null)
             {
+                AppLog.Write($"{action}: ignorerat, en förhandsvisning är redan öppen");
                 preview.Activate();
                 return;
             }
 
             if (overlay != null)
             {
+                AppLog.Write($"{action}: ignorerat, utsnittet är redan öppet");
                 return;
             }
 
@@ -245,6 +247,7 @@ namespace AgenticEye
             };
             overlay.Cancelled += () =>
             {
+                AppLog.Write("utsnitt: avbrutet");
                 overlay?.Dispose();
                 overlay = null;
             };
@@ -369,6 +372,7 @@ namespace AgenticEye
                 var form = preview;
                 preview = null;
                 if (form?.DialogResult == DialogResult.OK) Send(form.Message);
+                else AppLog.Write($"förhandsvisning ({form?.Message.Kind}): avbruten");
                 form?.Dispose();
             };
             preview.Show();
@@ -380,6 +384,7 @@ namespace AgenticEye
             string? shareProblem = config.ShareProblem();
             if (shareProblem != null)
             {
+                AppLog.Write($"skicka ({message.Kind}): MISSLYCKADES: {shareProblem}");
                 ToastForm.Show("inte skickat", shareProblem, ToastLevel.Error);
                 return;
             }
@@ -389,10 +394,12 @@ namespace AgenticEye
             {
                 if (t.IsFaulted)
                 {
+                    AppLog.Write($"skicka ({message.Kind}): MISSLYCKADES: {t.Exception?.GetBaseException()}");
                     ToastForm.Show("inte skickat", t.Exception?.GetBaseException().Message ?? "okänt fel", ToastLevel.Error);
                     return;
                 }
 
+                AppLog.Write($"skicka ({message.Kind}): {t.Result}, {message.Attachments.Count} bilagor");
                 poller.Track(t.Result);
                 string where = poller.Current.State == AgentLink.Idle ? "" : " Agenten väcks när den blir ledig.";
                 ToastForm.Show("skickat", $"{t.Result}{where}", ToastLevel.Info);
