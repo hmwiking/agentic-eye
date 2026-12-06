@@ -38,6 +38,47 @@ namespace AgenticEye
             name != null && NameRe.IsMatch(name) && !name.EndsWith(".", StringComparison.Ordinal)
             && !name.EndsWith(" ", StringComparison.Ordinal) && !name.Contains("..") && !Reserved.IsMatch(name);
 
+        /// <summary>
+        /// Gör ett godtyckligt filnamn (från Utforskaren eller urklippet) giltigt enligt protokollet:
+        /// otillåtna tecken blir '_', och namnet kortas med ändelsen kvar. Unikt mot taken.
+        /// </summary>
+        public static string SanitizeName(string original, System.Collections.Generic.ICollection<string> taken)
+        {
+            string name = Path.GetFileName(original ?? "");
+            var sb = new StringBuilder();
+            foreach (char c in name)
+            {
+                sb.Append(c < 128 && (char.IsLetterOrDigit(c) || "._ ()-".IndexOf(c) >= 0) ? c : '_');
+            }
+
+            string clean = sb.ToString().Trim(' ', '.');
+            while (clean.Contains("..")) clean = clean.Replace("..", ".");
+            if (clean.Length == 0 || !char.IsLetterOrDigit(clean[0])) clean = "fil" + clean;
+            string ext = Path.GetExtension(clean);
+            if (ext.Length > 12) ext = "";
+            string stem = clean.Substring(0, clean.Length - ext.Length);
+            if (stem.Length > 90) stem = stem.Substring(0, 90).TrimEnd(' ', '.');
+            string candidate = stem + ext;
+            for (int i = 2; !ValidName(candidate) || Contains(taken, candidate); i++)
+            {
+                candidate = $"{stem} ({i}){ext}";
+                if (i > 999) candidate = NewId() + ext;
+            }
+
+            taken.Add(candidate);
+            return candidate;
+        }
+
+        private static bool Contains(System.Collections.Generic.ICollection<string> taken, string name)
+        {
+            foreach (string t in taken)
+            {
+                if (string.Equals(t, name, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+
+            return false;
+        }
+
         public static string IsoNow() => IsoTime(DateTime.UtcNow);
 
         public static string IsoTime(DateTime utc) =>
