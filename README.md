@@ -73,22 +73,22 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
 
 ## Kom igång på värden
 
-1. Lägg kommandona i `PATH`:
+1. Kör installationsskriptet:
    ```
-   ln -s ~/Code/agentic-eye/host/bin/eye ~/.local/bin/eye
-   ln -s ~/Code/agentic-eye/host/bin/agentic-eye-watch ~/.local/bin/agentic-eye-watch
+   ~/Code/agentic-eye/tools/install.sh
+   source ~/.bashrc
    ```
-2. Installera skillen åt agenten:
+   Det länkar `eye` och `agentic-eye-watch` i `~/.local/bin`, länkar skillen i `~/.claude/skills`
+   (fler Claude-konton: `--claude-dir ~/.claude-jobb`, eller `CLAUDE_CONFIG_DIR`), skapar regelfilen,
+   lägger aliaset `eye-claude` i `~/.bashrc` mellan `# BEGIN agentic-eye` och `# END agentic-eye`, och
+   kör `agentic-eye-watch init` om ingen VM finns. Det går att köra flera gånger och skriver aldrig över
+   något som inte är dess egna symlänkar. `--uninstall` tar bort länkarna och aliaset men lämnar
+   konfigurationen kvar.
+2. Starta agenten med reglerna (se [Regler för agenten](#regler-för-agenten)):
    ```
-   ln -s ~/Code/agentic-eye/agent/skills/agentic-eye ~/.claude/skills/agentic-eye
-   ```
-3. Lägg till aliaset `eye-claude` i `~/.bashrc` och starta agenten med det (se
-   [Regler för agenten](#regler-för-agenten)):
-   ```
-   agentic-eye-watch alias >> ~/.bashrc
    eye-claude
    ```
-4. Starta bevakaren i en egen herdr-pane:
+3. Starta bevakaren i en egen herdr-pane:
    ```
    agentic-eye-watch
    ```
@@ -140,7 +140,7 @@ lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessio
 
   Inte `rm` eller `mv`: det blir för många frågor, och git skyddar det som är incheckat.
 - **Aliaset** `eye-claude` är `claude --settings ~/.config/agentic-eye/agent-settings.json`.
-  `agentic-eye-watch alias` skriver ut det. Det är ett alias och inte ett skript, så att en
+  `tools/install.sh` lägger in det, och `agentic-eye-watch alias` skriver ut det. Det är ett alias och inte ett skript, så att en
   shell-funktion `claude()` (till exempel från rigg, som väljer Claude-konto) fortfarande används.
   Alla Claude-flaggor fungerar: `eye-claude --continue`, `eye-claude --resume`.
   **Reglerna följer inte med sessionen:** återupptas den med vanliga `claude --resume` saknas de.

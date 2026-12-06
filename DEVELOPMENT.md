@@ -4,6 +4,7 @@
 
 ```
 tools/build.sh          värdens tester och Windows-appen (bin/agentic-eye.exe)
+tools/install.sh        installera på värden (symlänkar, skill, regelfil, alias), --uninstall tar bort
 tools/build.sh test     bara testerna
 tools/deploy.sh --out ~/Windows/agentic-eye-app   bygg och lägg exe-filen i mappen
 ```
