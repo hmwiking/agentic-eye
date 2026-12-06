@@ -615,6 +615,39 @@ class SetupTests(Base):
         self.assertEqual(setup.windows_root("/mnt/hgfs/Claude/agentic-eye"), "Z:\\agentic-eye")
         self.assertIsNone(setup.windows_root("/srv/annat"))
 
+    def test_list_edit_remove(self):
+        setup.create("win11", str(self.new_share))
+        out = io.StringIO()
+        setup.list_vms(lambda share: False, out=out, color=False)
+        self.assertIn("win11", out.getvalue())
+        self.assertIn(str(self.new_share), out.getvalue())
+
+        path = self.conf_dir / "win11.toml"
+        path.write_text(path.read_text() + "max_wait = 300\n")
+        moved = self.root / "Windows" / "ny-plats"
+        setup.edit("win11", lambda share: False, inp=io.StringIO(f"{moved}\n"), out=io.StringIO(), color=False)
+        config = p.load_config("win11")
+        self.assertEqual(config.share, moved)
+        self.assertEqual(config.max_wait, 300)          # övriga rader är orörda
+        self.assertTrue((moved / p.TO_USER).is_dir())
+
+        # Fel namn vid bekräftelsen: inget tas bort.
+        self.assertEqual(setup.remove("win11", lambda share: False, inp=io.StringIO("nej\n"), out=io.StringIO(), color=False), 1)
+        self.assertTrue(path.exists())
+        p.state_dir("win11").mkdir(parents=True)
+        setup.remove("win11", lambda share: False, inp=io.StringIO("win11\nj\n"), out=io.StringIO(), color=False)
+        self.assertFalse(path.exists())
+        self.assertFalse(p.state_dir("win11").exists())
+        self.assertTrue(moved.is_dir())                 # den delade mappen rörs aldrig
+
+    def test_edit_and_remove_refuse_while_running(self):
+        setup.create("win11", str(self.new_share))
+        with self.assertRaises(setup.SetupError):
+            setup.edit("win11", lambda share: True, inp=io.StringIO("/x\n"), out=io.StringIO(), color=False)
+        with self.assertRaises(setup.SetupError):
+            setup.remove("win11", lambda share: True, inp=io.StringIO("win11\n"), out=io.StringIO(), color=False)
+        self.assertTrue((self.conf_dir / "win11.toml").exists())
+
     def test_watcher_without_tty_points_to_init(self):
         err = io.StringIO()
         with mock.patch("sys.stderr", err), self.assertRaises(SystemExit):

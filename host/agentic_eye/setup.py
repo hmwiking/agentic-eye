@@ -86,16 +86,8 @@ def create(vm, share):
     except ValueError as e:
         raise SetupError(str(e)) from None
 
-    for sub in ("", p.TO_AGENT, p.TO_USER):
-        folder = share_path / sub
-        if folder.is_symlink():
-            raise SetupError(f"{folder} är en symlänk")
-        folder.mkdir(exist_ok=True)
-        # VM:n skriver som en annan användare via Samba: mapparna måste vara skrivbara för den.
-        try:
-            os.chmod(folder, 0o2777)
-        except OSError:
-            pass
+    # VM:n skriver som en annan användare via Samba: mapparna måste vara skrivbara för den.
+    _ensure_root(share_path)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     p.atomic_write(path, TEMPLATE.format(share=_toml_string(str(share_path))).encode())
@@ -119,9 +111,13 @@ def wizard(inp=None, out=None, color=None):
     paint = Paint(use_color(out) if color is None else color)
     rule = paint("  " + "─" * 60, DARK)
     print("", file=out)
-    print("  " + paint("┌─ FÖRSTA START ", MID) + paint("─" * 44, DARK), file=out)
-    print("  " + paint("│ ", MID) + paint("Ingen konfiguration hittades i ", PALE) + paint(str(p.config_dir()), DIM), file=out)
-    print("  " + paint("│ ", MID) + paint("Två frågor, sedan väljer du agent.", PALE), file=out)
+    if p.list_vms():
+        print("  " + paint("┌─ LÄGG TILL VM ", MID) + paint("─" * 44, DARK), file=out)
+        print("  " + paint("│ ", MID) + paint("Finns redan: ", PALE) + paint(", ".join(p.list_vms()), DIM), file=out)
+    else:
+        print("  " + paint("┌─ FÖRSTA START ", MID) + paint("─" * 44, DARK), file=out)
+        print("  " + paint("│ ", MID) + paint("Ingen konfiguration hittades i ", PALE) + paint(str(p.config_dir()), DIM), file=out)
+        print("  " + paint("│ ", MID) + paint("Två frågor, sedan väljer du agent.", PALE), file=out)
     print(rule, file=out)
 
     share_default = suggest_share()
@@ -168,3 +164,126 @@ def choose_vm(vms, inp=None, out=None, color=None):
         if answer.isdigit() and 1 <= int(answer) <= len(vms):
             return vms[int(answer) - 1]
         print("  " + paint("✗ ", RED) + paint("finns inte i listan", AMBER), file=out)
+
+
+# ---------------------------------------------------------------- Lista, ändra, ta bort
+
+def _ensure_root(share_path):
+    for sub in ("", p.TO_AGENT, p.TO_USER):
+        folder = share_path / sub
+        if folder.is_symlink():
+            raise SetupError(f"{folder} är en symlänk")
+        folder.mkdir(exist_ok=True)
+        try:
+            os.chmod(folder, 0o2777)
+        except OSError:
+            pass
+
+
+def list_vms(is_running, out=None, color=None):
+    """Alla konfigurationer med delad mapp och om bevakaren kör för dem."""
+    out = out or sys.stdout
+    paint = Paint(use_color(out) if color is None else color)
+    vms = p.list_vms()
+    print("", file=out)
+    print("  " + paint("┌─ VM:AR ", MID) + paint(str(p.config_dir()) + " ", DIM) + paint("─" * 20, DARK), file=out)
+    if not vms:
+        print("  " + paint("│ ", MID) + paint("inga ännu: agentic-eye-watch init lägger till en", AMBER), file=out)
+    for vm in vms:
+        try:
+            config = p.load_config(vm)
+        except (ValueError, OSError) as e:
+            print("  " + paint("│ ", MID) + paint(vm.ljust(16), PALE) + paint(f"fel: {e}", RED), file=out)
+            continue
+        ok = (config.share / p.TO_AGENT).is_dir() and (config.share / p.TO_USER).is_dir()
+        state = ("bevakaren kör", BRIGHT) if is_running(config.share) else ("stoppad", DIM)
+        print("  " + paint("│ ", MID) + paint(vm.ljust(16), PALE) + paint(state[0].ljust(15), state[1])
+              + paint(str(config.share), DIM if ok else AMBER) + ("" if ok else paint("  (mappen saknas)", AMBER)),
+              file=out)
+    print("  " + paint("└─ ", MID) + paint("init lägger till · edit <vm> ändrar · remove <vm> tar bort", DIM), file=out)
+    return 0
+
+
+def edit(vm, is_running, inp=None, out=None, color=None):
+    """Byter delad mapp för en VM. Övriga rader i filen lämnas orörda."""
+    inp, out = inp or sys.stdin, out or sys.stdout
+    paint = Paint(use_color(out) if color is None else color)
+    config = p.load_config(vm)
+    if is_running(config.share):
+        raise SetupError(f"bevakaren för {vm} kör: stoppa den först")
+    print("", file=out)
+    print("  " + paint(f"┌─ ÄNDRA {vm} ", MID) + paint(str(config.path), DIM), file=out)
+    print("  " + paint("│ ", MID) + paint("Övriga inställningar ändras direkt i filen.", PALE), file=out)
+    while True:
+        answer = _ask("delad mapp", str(config.share), paint, inp, out)
+        share_path = Path(os.path.expanduser(answer))
+        if share_path == config.share:
+            print("  " + paint("» ", BRIGHT) + paint("oförändrad", PALE), file=out)
+            return 0
+        try:
+            if not share_path.is_absolute():
+                raise SetupError("sökvägen måste vara absolut")
+            if not share_path.parent.is_dir():
+                raise SetupError(f"{share_path.parent} finns inte. Är den delade mappen monterad?")
+            try:
+                p.check_config_location(p.Config(vm=vm, path=config.path, share=share_path))
+            except ValueError as e:
+                raise SetupError(str(e)) from None
+            break
+        except SetupError as e:
+            print("  " + paint("✗ ", RED) + paint(str(e), AMBER), file=out)
+
+    original = config.path.read_text(encoding="utf-8")
+    lines, replaced = [], False
+    for line in original.splitlines(keepends=True):
+        if not replaced and line.lstrip().startswith("share") and "=" in line and not line.lstrip().startswith("#"):
+            lines.append(f"share = {_toml_string(str(share_path))}\n")
+            replaced = True
+        else:
+            lines.append(line)
+    if not replaced:
+        raise SetupError(f"hittar ingen share-rad i {config.path}")
+    _ensure_root(share_path)
+    p.atomic_write(config.path, "".join(lines).encode(), overwrite=True)
+    try:
+        p.load_config(vm)
+    except (ValueError, OSError) as e:
+        p.atomic_write(config.path, original.encode(), overwrite=True)
+        raise SetupError(f"ändringen gav en ogiltig konfiguration och är återställd: {e}") from None
+    root = windows_root(str(share_path))
+    print("  " + paint("✓ ", BRIGHT) + paint("delad mapp ", PALE) + paint(str(share_path), DIM), file=out)
+    if root:
+        print("  " + paint("» ", BRIGHT) + paint("i VM:n, Inställningar → rot: ", PALE) + paint(root, BRIGHT, bold=True), file=out)
+    return 0
+
+
+def remove(vm, is_running, inp=None, out=None, color=None):
+    """Tar bort konfigurationen (och, om användaren vill, det lokala tillståndet). Rör aldrig den delade mappen."""
+    import shutil
+    inp, out = inp or sys.stdin, out or sys.stdout
+    paint = Paint(use_color(out) if color is None else color)
+    if not p.VM_RE.fullmatch(vm or "") or not (p.config_dir() / f"{vm}.toml").is_file():
+        raise SetupError(f"ingen konfiguration som heter {vm!r}")
+    path = p.config_dir() / f"{vm}.toml"
+    try:
+        share = p.load_config(vm).share
+    except (ValueError, OSError):
+        share = None
+    if share is not None and is_running(share):
+        raise SetupError(f"bevakaren för {vm} kör: stoppa den först")
+    state = p.state_dir(vm)
+    print("", file=out)
+    print("  " + paint(f"┌─ TA BORT {vm} ", MID) + paint("─" * 30, DARK), file=out)
+    print("  " + paint("│ ", MID) + paint("konfiguration ", PALE) + paint(str(path), DIM), file=out)
+    if share is not None:
+        print("  " + paint("│ ", MID) + paint("den delade mappen rörs inte: ", PALE) + paint(str(share), DIM), file=out)
+    if _ask(f"skriv {vm} för att ta bort", "", paint, inp, out) != vm:
+        print("  " + paint("» ", BRIGHT) + paint("inget borttaget", PALE), file=out)
+        return 1
+    path.unlink()
+    print("  " + paint("✓ ", BRIGHT) + paint("konfigurationen är borttagen", PALE), file=out)
+    if state.is_dir() and not state.is_symlink():
+        if _ask(f"ta också bort mottagna meddelanden i {state}? (j/N)", "n", paint, inp, out).lower() in ("j", "ja", "y"):
+            shutil.rmtree(state)
+            print("  " + paint("✓ ", BRIGHT) + paint("lokalt tillstånd borttaget", PALE), file=out)
+    return 0

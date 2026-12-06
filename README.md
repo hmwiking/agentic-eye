@@ -98,6 +98,13 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
 Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
 ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
 
+Hantera VM:ar:
+- `agentic-eye-watch vms` listar dem, med delad mapp och om bevakaren kör.
+- `agentic-eye-watch init` lägger till en.
+- `agentic-eye-watch edit <vm>` byter delad mapp. Övriga inställningar ändras direkt i filen.
+- `agentic-eye-watch remove <vm>` tar bort konfigurationen, och om du vill de mottagna meddelandena.
+  Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
+
 Andra sätt att välja agent:
 - `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt.
 - `--pane wT:p1` väljer på pane-id.
