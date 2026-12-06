@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from . import protocol as p
+from . import rules
 from .style import AMBER, BRIGHT, DARK, DIM, MID, PALE, RED, Paint, use_color
 
 # Vanliga platser för den delade mappen: dockur/windows (Samba) och VMware (hgfs).
@@ -23,6 +24,7 @@ share = {share}
 # max_wait = 600
 # receipt_days = 7
 # keep_days = 14
+# rules = "strict"    # strict | warn | off: kontrollen av agentens regler, se README
 """
 
 
@@ -92,6 +94,7 @@ def create(vm, share):
     path.parent.mkdir(parents=True, exist_ok=True)
     p.atomic_write(path, TEMPLATE.format(share=_toml_string(str(share_path))).encode())
     p.load_config(vm)  # samma validering som vid start
+    rules.ensure_file()
     return path
 
 
@@ -141,6 +144,9 @@ def wizard(inp=None, out=None, color=None):
         print("  " + paint("» ", BRIGHT) + paint("i VM:n, Inställningar → rot: ", PALE) + paint(root, BRIGHT, bold=True), file=out)
     else:
         print("  " + paint("» ", BRIGHT) + paint("i VM:n: ange samma mapp som rot i appens Inställningar", PALE), file=out)
+    print("  " + paint("✓ ", BRIGHT) + paint("regler för agenten ", PALE) + paint(str(rules.path()), DIM), file=out)
+    print("  " + paint("» ", BRIGHT) + paint("i ~/.bashrc: ", PALE) + paint(rules.alias_line(), BRIGHT, bold=True), file=out)
+    print("  " + paint("» ", BRIGHT) + paint("starta agenten med eye-claude (också eye-claude --resume)", PALE), file=out)
     print(rule, file=out)
     return vm
 

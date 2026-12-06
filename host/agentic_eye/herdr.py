@@ -20,6 +20,7 @@ class Agent:
     cwd: str
     title: str
     focused: bool = False
+    rules: str = ""  # ok, missing eller unknown när picker har kontrollerat, annars tom
 
     @property
     def label(self):
@@ -60,6 +61,16 @@ def list_agents():
                             title=str(a.get("terminal_title_stripped") or a.get("terminal_title") or ""),
                             focused=bool(a.get("focused"))))
     return agents
+
+
+def process_info(pane_id):
+    """Förgrundsprocesserna i en pane: lista med {"pid", "name", "argv", ...}."""
+    out = run("pane", "process-info", "--pane", pane_id)
+    try:
+        procs = json.loads(out)["result"]["process_info"]["foreground_processes"]
+    except (ValueError, KeyError, TypeError):
+        raise HerdrError("oväntat svar från herdr pane process-info")
+    return [proc for proc in procs if isinstance(proc, dict)] if isinstance(procs, list) else []
 
 
 def find_pane(agents, pane_id):

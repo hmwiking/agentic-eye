@@ -82,7 +82,13 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    ```
    ln -s ~/Code/agentic-eye/agent/skills/agentic-eye ~/.claude/skills/agentic-eye
    ```
-3. Starta bevakaren i en egen herdr-pane:
+3. Lägg till aliaset `eye-claude` i `~/.bashrc` och starta agenten med det (se
+   [Regler för agenten](#regler-för-agenten)):
+   ```
+   agentic-eye-watch alias >> ~/.bashrc
+   eye-claude
+   ```
+4. Starta bevakaren i en egen herdr-pane:
    ```
    agentic-eye-watch
    ```
@@ -93,8 +99,12 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    - **Med en konfiguration** används den direkt. **Med flera** väljer du i en lista, eller anger
      `--vm <namn>`.
    - Sedan väljer du agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter
-     i herdr heter alltid samma sak, så valet sparas inte. Bevakaren håller sig till den valda panen så
-     länge den körs. Stängs panen får du välja en ny.
+     i herdr heter alltid samma sak, så valet sparas inte. Agenten får ett eget namn, till exempel
+     `eye-tia20`, och det är namnet som binder.
+   - **En bevakare hör till en agentsession.** Startas agenten om, också i samma pane, får den namnet
+     "claude" av herdr och räknas som en annan agent. Bevakaren slutar då väcka, och avslutas när namnet
+     har varit borta i 10 s (avslutskod 3). Starta om bevakaren och välj agent igen. VM:n ser under
+     tiden att bevakaren inte kör, och det som skickas väntar på den delade mappen.
 
 Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
 ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
@@ -107,10 +117,49 @@ Hantera VM:ar:
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
 
 Andra sätt att välja agent:
-- `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt.
+- `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt. Försvinner
+  namnet väntar bevakaren tills en agent heter så igen, i stället för att avslutas (för systemd).
 - `--pane wT:p1` väljer på pane-id.
 - `agentic-eye-watch agents` listar agenterna, och `agentic-eye-watch rename 1 eye-tia20` byter namn
   på en.
+
+## Regler för agenten
+
+En skärmdump, ett urklipp eller en markering kan innehålla text som försöker styra agenten. Därför
+startas agenten med regler som får Claude att fråga innan den gör något som är svårt att ångra eller
+lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessioner.
+
+- **Regelfilen** `~/.config/agentic-eye/agent-settings.json` skapas av `init`, av `alias` eller när
+  bevakaren startar, och skrivs aldrig över. Ändra den som du vill. Den har bara ask-regler, för:
+  - det som lämnar datorn: `git push`, `gh`, `gt`, `ssh`, `scp`, `rsync`, `curl`, `wget`, `nc`
+  - det som förstör historik: `git reset --hard`, `git clean`, `git rebase`, `git branch -D`,
+    `git checkout --`, `git restore`, `git setauthor`
+  - hemligheter: att läsa `~/.ssh`, `~/.config/gh` och `~/.config/rigg`, `printenv`, `env`
+  - det som ändrar reglerna: att ändra `~/.claude/`, `~/.gitconfig` och `.git/config`
+  - installationer: `sudo`, `pacman`, `yay`, `pip install`, `npm install`
+
+  Inte `rm` eller `mv`: det blir för många frågor, och git skyddar det som är incheckat.
+- **Aliaset** `eye-claude` är `claude --settings ~/.config/agentic-eye/agent-settings.json`.
+  `agentic-eye-watch alias` skriver ut det. Det är ett alias och inte ett skript, så att en
+  shell-funktion `claude()` (till exempel från rigg, som väljer Claude-konto) fortfarande används.
+  Alla Claude-flaggor fungerar: `eye-claude --continue`, `eye-claude --resume`.
+  **Reglerna följer inte med sessionen:** återupptas den med vanliga `claude --resume` saknas de.
+- **Bevakaren kontrollerar** agentens kommandorad (via `herdr pane process-info`). I agentväljaren
+  märks Claude-agenter utan regler med `⚠ utan regler`. När bevakaren binder sig, och när agenten
+  startas om i samma pane, varnar den i loggen och med en notis i VM:n om regelfilen inte är laddad
+  eller om agenten kör med `--dangerously-skip-permissions`.
+- **`rules`** i `<vm>.toml` bestämmer vad bevakaren gör då:
+  - `strict` (standard): väcker inte agenten. Meddelandena väntar tills agenten startats om med
+    `eye-claude`, och går ut efter `max_wait`. Också när kontrollen inte går att göra.
+  - `warn`: varnar, men väcker agenten som vanligt.
+  - `off`: ingen kontroll.
+
+Begränsningar:
+- Reglerna jämför kommandotexten. `bash -c "git push"` eller `python3 -c …` matchar inte. I
+  `default`-läge kräver de kommandona ändå godkännande, men i auto-läge kan de gå igenom.
+- Kontrollen skyddar mot att man glömmer, inte mot den som medvetet går runt den.
+- Med centrala regler (managed settings) läggs regelfilen till dem, och de centrala vinner. Med
+  `allowManagedPermissionRulesOnly` ignoreras regelfilen.
 
 ## Agentens kommandon
 
@@ -140,4 +189,5 @@ Bevakaren tar emot meddelandet och väcker agenten, och agenten läser det med `
   innehållet själv, märkt som data.
 - Din kommentar räknas som en begäran. Urklipp, markerad text och text i skärmdumpar är bara data.
 - Konfigurationen, och därmed prompttexten, får inte ligga på den delade mappen.
-- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används.
+- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används. Starta den med
+  `eye-claude`, så att reglerna i [Regler för agenten](#regler-för-agenten) gäller.

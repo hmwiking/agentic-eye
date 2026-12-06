@@ -119,6 +119,7 @@ class Config:
     stale_retry: int = 30
     receipt_days: int = 7
     keep_days: int = 14
+    rules: str = "strict"
     limits: Limits = field(default_factory=Limits)
 
 
@@ -159,7 +160,7 @@ def load_config(vm):
     unknown = set(limits_data) - known
     if unknown:
         raise ValueError(f"{path}: okända gränser: {', '.join(sorted(unknown))}")
-    allowed = {"share", "prompt", "max_wait", "poll", "stale_retry", "receipt_days", "keep_days"}
+    allowed = {"share", "prompt", "max_wait", "poll", "stale_retry", "receipt_days", "keep_days", "rules"}
     unknown = set(data) - allowed
     if unknown:
         raise ValueError(f"{path}: okända nycklar: {', '.join(sorted(unknown))}")
@@ -168,6 +169,8 @@ def load_config(vm):
     check_config_location(config)
     if not config.prompt.strip() or config.prompt.lstrip().startswith("-"):
         raise ValueError(f"{path}: prompt får inte vara tom eller börja med '-'")
+    if config.rules not in ("warn", "strict", "off"):
+        raise ValueError(f"{path}: rules ska vara warn, strict eller off, inte {config.rules!r}")
     return config
 
 
