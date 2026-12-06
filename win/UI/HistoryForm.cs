@@ -245,15 +245,23 @@ namespace AgenticEye.UI
 
             var g = e.Graphics;
             int x = e.Bounds.X + 6, y = e.Bounds.Y + 4, line = list.Font.Height;
-            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+            // Mät utan EndEllipsis: med en tom storlek kortas texten till nästan ingenting, och delarna
+            // ritades då ovanpå varandra.
+            var measure = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            var flags = measure | TextFormatFlags.EndEllipsis;
+            var unbounded = new Size(int.MaxValue, int.MaxValue);
             string time = entry.Time == DateTime.MinValue ? "?" : entry.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
-            string arrow = entry.Outgoing ? "→" : "←";
-            TextRenderer.DrawText(g, time, list.Font, new Point(x, y), Theme.Dim, flags);
-            int after = x + TextRenderer.MeasureText(g, time + " ", list.Font, Size.Empty, flags).Width;
-            TextRenderer.DrawText(g, $"{arrow} {KindLabel(entry)}", list.Font, new Point(after, y), KindColor(entry), flags);
+            string kind = $"{(entry.Outgoing ? "→" : "←")} {KindLabel(entry)}";
             string status = StatusLabel(entry);
-            var statusSize = TextRenderer.MeasureText(g, status, list.Font, Size.Empty, flags);
-            TextRenderer.DrawText(g, status, list.Font, new Point(e.Bounds.Right - statusSize.Width - 6, y), StatusColor(entry), flags);
+            int timeWidth = TextRenderer.MeasureText(g, time, list.Font, unbounded, measure).Width;
+            int gap = TextRenderer.MeasureText(g, "  ", list.Font, unbounded, measure).Width;
+            int statusWidth = TextRenderer.MeasureText(g, status, list.Font, unbounded, measure).Width;
+            int right = e.Bounds.Right - 6;
+            int statusX = right - statusWidth;
+            int kindX = x + timeWidth + gap;
+            TextRenderer.DrawText(g, time, list.Font, new Rectangle(x, y, timeWidth, line), Theme.Dim, measure);
+            TextRenderer.DrawText(g, kind, list.Font, new Rectangle(kindX, y, Math.Max(0, statusX - gap - kindX), line), KindColor(entry), flags);
+            TextRenderer.DrawText(g, status, list.Font, new Rectangle(statusX, y, statusWidth, line), StatusColor(entry), measure);
 
             string summary = Summary(entry);
             var rect = new Rectangle(x, y + line + 1, e.Bounds.Width - 12, line);
@@ -353,9 +361,12 @@ namespace AgenticEye.UI
             var lines = new List<string>();
             if (e.Title != null) lines.Add($"RUBRIK  {e.Title}");
             if (e.WindowTitle != null || e.Process != null) lines.Add($"FÖNSTER {e.WindowTitle} ({e.Process})");
-            if (lines.Count > 0) lines.Add("");
             string text = TextOf(e);
-            if (text.Length > 0) lines.Add(text);
+            if (text.Length > 0)
+            {
+                if (lines.Count > 0) lines.Add("");
+                lines.Add(text);
+            }
             if (e.Detail != null)
             {
                 lines.Add("");
