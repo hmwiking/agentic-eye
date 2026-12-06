@@ -303,13 +303,18 @@ class Watcher:
                 old = p.age_seconds(f)
                 stem = f.name.split(".")[0]
                 receipted = any((to_user / f"{stem}.{r}").exists() for r in ("done", "failed", "answer"))
-                if f.is_dir() and not f.is_symlink() and f.name.endswith(".d") and receipted and old > 3600:
+                # VM:n kör aldrig ett kommando äldre än ett dygn (ttl_s), så payload utan kvitto är död då.
+                if f.is_dir() and not f.is_symlink() and f.name.endswith(".d") and old > (3600 if receipted else 86400 + 3600):
                     shutil.rmtree(f, ignore_errors=True)
                 elif old > self.config.receipt_days * 86400:
                     if f.is_dir() and not f.is_symlink():
                         shutil.rmtree(f, ignore_errors=True)
                     else:
                         f.unlink(missing_ok=True)
+        # Diagnosrapporter från VM-appen (diag-*.json) i roten.
+        for f in self.share.glob("diag-*.json"):
+            if f.is_file() and not f.is_symlink() and p.age_seconds(f) > self.config.receipt_days * 86400:
+                f.unlink(missing_ok=True)
         for d in (self.read_dir, self.expired_dir):
             for folder in d.iterdir():
                 if p.age_seconds(folder) > self.config.keep_days * 86400:

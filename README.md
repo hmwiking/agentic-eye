@@ -7,26 +7,44 @@ till agenten med ett snabbkommando. Agenten kan i sin tur lägga text i ditt urk
 ```
  Windows-VM                     delad mapp                      Linux-värd
  ┌────────────────┐   to-agent/  ┌──────────┐   kopierar   ┌──────────────────┐  fast prompt  ┌───────┐
- │ agentic-eye.exe│ ───────────▶ │ Z:\ ↔    │ ───────────▶ │ agentic-eye-watch│ ────────────▶ │ agent │
- │ (systemfältet) │ ◀─────────── │ /mnt/hgfs│ ◀─────────── │       eye        │ ◀──────────── │       │
+ │ agentic-eye.exe│ ───────────▶ │ Samba    │ ───────────▶ │ agentic-eye-watch│ ────────────▶ │ agent │
+ │ (systemfältet) │ ◀─────────── │ el. hgfs │ ◀─────────── │       eye        │ ◀──────────── │       │
  └────────────────┘   to-user/   └──────────┘              └──────────────────┘   eye clip    └───────┘
 ```
 
-Status: fas 2.
-- Fungerar: skärmdump av hela skärmen och fritextmeddelanden, med förhandsvisning, notiser och status i
-  ikonen.
-- Kommer i fas 3: utsnitt, fönster, urklipp och markering.
+Status: v1 fungerar på Windows 11 (Windows 10 är inte testat än).
+
+| Från VM:n till agenten | Från agenten till VM:n |
+|---|---|
+| skärmdump: utsnitt, aktivt fönster, hela skärmen | text i urklippet (`eye clip`) |
+| urklippet: text, bild eller filer | bild i urklippet (`eye clip --image`) |
+| markerad text, utan att ditt urklipp ändras | filer i urklippet (`eye clip --files`) |
+| meddelande, med filer som dras in | notis (`eye notify`) |
+
+Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter ger ny rad, Esc avbryter.
 
 ## Kom igång i VM:n
 
-1. `tools/deploy.sh` bygger exe-filen och lägger den i `~/Windows/agentic-eye-app/`.
-2. Starta `agentic-eye.exe` därifrån i VM:n.
-3. Ange roten i Inställningar, till exempel `Z:\agentic-eye`, och tryck på **Installera + autostart**.
-   Appen kopieras till `%LOCALAPPDATA%\Programs\agentic-eye` och startar därifrån.
-4. Snabbkommandon:
-   - `Ctrl+Shift+Alt+F` skickar en skärmdump.
-   - `Ctrl+Shift+Alt+N` (eller vänsterklick på ikonen) skickar ett meddelande. Inte M: FreeRDP
-     använder Ctrl+Alt+M för att minimera sitt fönster och släpper aldrig igenom den till Windows.
+1. `tools/deploy.sh` bygger exe-filen och lägger den i `~/Windows/agentic-eye-app/` som
+   `agentic-eye-<version>-<sha>.exe`, med ett nytt namn för varje bygge.
+2. Starta den därifrån i VM:n. Syns den inte, se Felsökning nedan.
+3. Ange roten i Inställningar och tryck på **Installera + autostart**. Appen kopieras till
+   `%LOCALAPPDATA%\Programs\agentic-eye` och startar därifrån vid inloggning. Roten är till exempel:
+   - `C:\Users\docker\Desktop\Shared\agentic-eye` för dockur/windows (Samba).
+   - `Z:\agentic-eye` för VMware med hgfs.
+4. Snabbkommandon (`Ctrl+Shift+Alt` +):
+
+   | Tangent | Skickar |
+   |---|---|
+   | `S` | utsnitt: dra en ruta, Esc eller högerklick avbryter |
+   | `W` | aktivt fönster |
+   | `F` | hela skärmen |
+   | `K` | urklippet |
+   | `X` | markerad text (släpp tangenterna direkt) |
+   | `N` | meddelande, eller vänsterklick på ikonen |
+
+   Varför inte `M`: FreeRDP använder Ctrl+Alt+M och släpper aldrig igenom den. Win-tangenten och
+   Ctrl+Alt utan Shift (AltGr på svenskt tangentbord) går inte heller att välja.
 5. Ikonens färg visar status:
    - grå: ingen kontakt med värden
    - mörkgrön: ingen agent vald
@@ -34,8 +52,23 @@ Status: fas 2.
    - blekgrön: agenten arbetar
    - bärnsten: agenten väntar på dig
 
-Diagnos för felsökning: `agentic-eye.exe --diagnose`, eller Inställningar → Diagnos. Rapporten hamnar
-i den delade mappen.
+Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
+`Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
+
+### Felsökning
+
+- **Loggen** finns i `%APPDATA%\agentic-eye\agentic-eye.log` och i den delade mappen som
+  `vm-log.txt`, så att agenten kan läsa den. Den visar varje snabbkommando, varje sändning och varje
+  kommando från agenten.
+- **Diagnos:** `agentic-eye.exe --diagnose`, eller Inställningar → Diagnos. Rapporten hamnar i den
+  delade mappen.
+- **En ny exe-fil syns inte i Utforskaren**, och att öppna sökvägen direkt ger "hittas inte": Windows
+  har en gammal lista över mappen. Skapa en ny mapp i den (Ctrl+Shift+N), ta bort den och tryck F5. Det
+  gäller bara den delade mappen. Appen gör samma sak själv innan den läser kommandon från agenten.
+- **Markering ger "inget kopierades":** inget var markerat, eller så kopierar programmet inte med
+  Ctrl+C. Program som körs som administratör tar inte emot Ctrl+C från appen. Kopiera själv och skicka
+  urklippet med `K`.
+- **Klockan:** VM:ns och värdens klockor jämförs aldrig, så en VM med fel tidszon gör inget.
 
 ## Kom igång på värden
 
@@ -49,7 +82,9 @@ i den delade mappen.
    ln -s ~/Code/agentic-eye/agent/skills/agentic-eye ~/.claude/skills/agentic-eye
    ```
 3. Skapa en konfiguration per VM, till exempel `~/.config/agentic-eye/tia20.toml`, utifrån
-   `host/config.example.toml`. Den behöver minst `share = "/mnt/hgfs/Claude/agentic-eye"`.
+   `host/config.example.toml`. Den behöver minst `share`, till exempel
+   `share = "/home/<du>/Windows/agentic-eye"` (dockur/windows) eller
+   `share = "/mnt/hgfs/Claude/agentic-eye"` (VMware).
 4. Skapa roten i den delade mappen en gång, med `to-agent/` och `to-user/` i den.
 5. Starta bevakaren i en egen herdr-pane:
    ```
@@ -64,6 +99,19 @@ Andra sätt att välja agent:
 - `--pane wT:p1` väljer på pane-id.
 - `agentic-eye-watch agents` listar agenterna, och `agentic-eye-watch rename 1 eye-tia20` byter namn
   på en.
+
+## Agentens kommandon
+
+```
+eye read                         visa olästa meddelanden (och markera dem lästa)
+eye list | eye status            översikt och status
+eye clip "text"                  lägg text i användarens urklipp (också --stdin och --file F)
+eye clip --image bild.png        lägg en bild i urklippet
+eye clip --files a.txt b.pdf     spara filer i Hämtade filer\agentic-eye och lägg dem i urklippet
+eye notify --title T "text"      visa en notis (--level info|warn|error)
+```
+
+`--wait 15` väntar på kvitto från VM:n. Filnamn får bara innehålla ASCII, se `PROTOCOL.md`.
 
 ## Prova utan VM
 
