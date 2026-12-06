@@ -201,6 +201,23 @@ namespace AgenticEye
             }
         }
 
+        // ---------------------------------------------------------------- mörka rullister
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string? appName, string? idList);
+
+        /// <summary>Mörka rullister och listor (Windows 10 1809 och senare). Bästa försök: fel ignoreras.</summary>
+        public static void DarkControl(IntPtr hwnd)
+        {
+            try
+            {
+                SetWindowTheme(hwnd, "DarkMode_Explorer", null);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
         // ---------------------------------------------------------------- titelraden
 
         [DllImport("dwmapi.dll")]

@@ -6,6 +6,31 @@ using AgenticEye.Protocol;
 
 namespace AgenticEye
 {
+    /// <summary>En post i historiken, läst från meta.json.</summary>
+    internal sealed class HistoryEntry
+    {
+        public string Id { get; set; } = "";
+        public string Folder { get; set; } = "";
+        public DateTime Time { get; set; }
+        public bool Outgoing { get; set; }
+        public string Kind { get; set; } = "";
+        public string? Title { get; set; }
+        public string Text { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string? Detail { get; set; }
+        public string? Level { get; set; }
+        public string? WindowTitle { get; set; }
+        public string? Process { get; set; }
+        public List<string> Files { get; } = new List<string>();
+        public long Bytes { get; set; }
+
+        public string FilePath(string name) => Path.Combine(Folder, "files", name);
+
+        /// <summary>Allt som sökningen jämför med, i gemener.</summary>
+        public string SearchText =>
+            string.Join("\n", Kind, Title ?? "", Text, Detail ?? "", WindowTitle ?? "", Process ?? "", string.Join(" ", Files)).ToLowerInvariant();
+    }
+
     /// <summary>
     /// Historik över allt som skickas och tas emot, lokalt i VM:n: %APPDATA%\agentic-eye\history\&lt;id&gt;\
     /// med meta.json och filerna i files\. Allt innehåll sparas (texter, urklipp, markeringar, skärmdumpar
@@ -19,6 +44,9 @@ namespace AgenticEye
         public static readonly string Folder = Path.Combine(Config.Folder, "history");
 
         private static readonly object Gate = new object();
+
+        /// <summary>Historiken har ändrats (ny post, ny status, borttagning). Kan komma från vilken tråd som helst.</summary>
+        public static event Action? Changed;
 
         /// <summary>Gränser från inställningarna. 0 betyder ingen gräns.</summary>
         public static int KeepDays { get; set; } = 30;
@@ -105,6 +133,8 @@ namespace AgenticEye
                     if (detail != null) meta["detail"] = detail;
                     SafePaths.AtomicReplace(path, Encoding.UTF8.GetBytes(Json.Write(meta)));
                 }
+
+                Changed?.Invoke();
             });
         }
 
@@ -131,18 +161,122 @@ namespace AgenticEye
                     long total = 0;
                     foreach (var e in entries) total += e.Bytes;
                     int removed = 0;
-                    foreach (var e in entries)
+                    for (int i = 0; i < entries.Count; i++)
                     {
+                        var e = entries[i];
                         bool old = cutoff != null && string.CompareOrdinal(IdTime(e.Id), cutoff) < 0;
-                        if (!old && total <= limit) break;
+                        // Taket tar aldrig den nyaste posten: det som just skickades finns kvar, även om den
+                        // ensam är över taket. Dagarna gäller den också.
+                        bool newest = i == entries.Count - 1;
+                        if (!old && (total <= limit || newest)) break;
                         Directory.Delete(e.Path, true);
                         total -= e.Bytes;
                         removed++;
                     }
 
+                    if (removed > 0) Changed?.Invoke();
                     if (removed > 0) AppLog.Write($"historik: {removed} gamla poster borttagna");
                 }
             });
+        }
+
+        /// <summary>Alla poster, nyast först. Trasiga poster hoppas över.</summary>
+        public static List<HistoryEntry> List()
+        {
+            var result = new List<HistoryEntry>();
+            Safe("historik: läsning", () =>
+            {
+                lock (Gate)
+                {
+                    if (!Directory.Exists(Folder)) return;
+                    foreach (string dir in Directory.GetDirectories(Folder))
+                    {
+                        string id = Path.GetFileName(dir);
+                        if (!SafePaths.ValidId(id)) continue;
+                        var entry = Read(id, dir);
+                        if (entry != null) result.Add(entry);
+                    }
+                }
+            });
+            result.Sort((a, b) => string.CompareOrdinal(b.Id, a.Id));
+            return result;
+        }
+
+        /// <summary>Tar bort posterna på riktigt (inte till papperskorgen). Returnerar antal och byte.</summary>
+        public static (int Count, long Bytes) Delete(IEnumerable<HistoryEntry> entries)
+        {
+            int count = 0;
+            long bytes = 0;
+            lock (Gate)
+            {
+                foreach (var e in entries)
+                {
+                    if (!SafePaths.ValidId(e.Id)) continue;
+                    string dir = Path.Combine(Folder, e.Id);
+                    try
+                    {
+                        if (!Directory.Exists(dir)) continue;
+                        long size = Size(dir);
+                        Directory.Delete(dir, true);
+                        count++;
+                        bytes += size;
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Write($"historik {e.Id}: kunde inte tas bort: {ex.Message}");
+                    }
+                }
+            }
+
+            if (count > 0)
+            {
+                AppLog.Write($"historik: {count} poster borttagna av användaren");
+                Changed?.Invoke();
+            }
+
+            return (count, bytes);
+        }
+
+        private static HistoryEntry? Read(string id, string dir)
+        {
+            try
+            {
+                var meta = Json.ParseObject(File.ReadAllText(Path.Combine(dir, "meta.json"), Encoding.UTF8));
+                var entry = new HistoryEntry
+                {
+                    Id = id,
+                    Folder = dir,
+                    Time = DateTime.TryParse(meta.Str("time"), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out DateTime t)
+                        ? t : DateTime.MinValue,
+                    Outgoing = meta.Str("direction") == "out",
+                    Kind = meta.Str("kind") ?? "?",
+                    Title = meta.Str("title"),
+                    Text = meta.Str("text") ?? "",
+                    Status = meta.Str("status") ?? "",
+                    Detail = meta.Str("detail"),
+                    Level = meta.Str("level"),
+                    WindowTitle = meta.Obj("source")?.Str("window_title"),
+                    Process = meta.Obj("source")?.Str("process"),
+                    Bytes = Size(dir),
+                };
+                if (meta.TryGetValue("files", out object? f) && f is List<object?> files)
+                {
+                    foreach (object? item in files)
+                    {
+                        if (item is Dictionary<string, object?> file && file.Str("name") is string name && SafePaths.ValidName(name))
+                        {
+                            entry.Files.Add(name);
+                        }
+                    }
+                }
+
+                return entry;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         // ------------------------------------------------------------ hjälp
@@ -183,6 +317,10 @@ namespace AgenticEye
                 File.WriteAllBytes(Path.Combine(work, "meta.json"), Encoding.UTF8.GetBytes(Json.Write(meta)));
                 Directory.Move(work, folder);
             }
+
+            Changed?.Invoke();
+            // Gränserna gäller hela tiden, inte bara vid start: städa efter varje ny post, i bakgrunden.
+            System.Threading.Tasks.Task.Run(Prune);
 
             Prune();
         }

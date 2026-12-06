@@ -17,6 +17,16 @@ namespace AgenticEye.UI
         public static Font MonoFont(float size = 10f, FontStyle style = FontStyle.Regular) =>
             new Font(Theme.FontFamily, size, style, GraphicsUnit.Point);
 
+        /// <summary>
+        /// Ögat i alla storlekar (agentic-eye.ico, från tools/make-icon.py), delat av alla fönster: Windows
+        /// väljer 16 px för titelraden och större för aktivitetsfältet. Ritas om saknas resursen.
+        /// </summary>
+        private static readonly Lazy<Icon> WindowIcon = new Lazy<Icon>(() =>
+        {
+            using var stream = typeof(TerminalForm).Assembly.GetManifestResourceStream("agentic-eye.ico");
+            return stream != null ? new Icon(stream) : PixelIcon.Create(Theme.Bright);
+        });
+
         public string Heading { get; set; } = "AGENTIC-EYE";
 
         public Color BorderColor { get; set; } = Theme.Mid;
@@ -27,6 +37,7 @@ namespace AgenticEye.UI
         public TerminalForm()
         {
             FormBorderStyle = Chromeless ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            Icon = WindowIcon.Value;
             BackColor = Theme.Background;
             ForeColor = Theme.Pale;
             Font = MonoFont();
