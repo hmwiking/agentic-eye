@@ -26,7 +26,7 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
 
 ## Kom igång i VM:n
 
-1. `tools/deploy.sh` bygger exe-filen och lägger den i `~/Windows/agentic-eye-app/` som
+1. `tools/deploy.sh --out ~/Windows/agentic-eye-app` bygger exe-filen och lägger den i mappen som
    `agentic-eye-<version>-<sha>.exe`, med ett nytt namn för varje bygge.
 2. Starta den därifrån i VM:n. Syns den inte, se Felsökning nedan.
 3. Ange roten i Inställningar och tryck på **Installera + autostart**. Appen kopieras till
