@@ -54,6 +54,40 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
       stå i bekräftelsen.
   - README: historiken sparar urklipp och markerad text i klartext i AppData.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
+- [ ] **Regler för agentsessionen**: ask-regler för det som är svårt att ångra eller lämnar datorn, så
+  att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa nycklar utan
+  att användaren godkänner det. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessioner.
+  - **Regelfil:** `agentic-eye-watch init` skapar `~/.config/agentic-eye/agent-settings.json` från en
+    mall i repot. Användaren får ändra den, och den skrivs inte över. Den ligger aldrig på den delade
+    mappen. Mallen har bara `ask`-regler:
+    - lämnar datorn: `git push`, `gh`, `ssh`, `scp`, `rsync`, `curl`, `wget`, `nc`
+    - förstör historik: `git reset --hard`, `git clean`, `git rebase`, `git branch -D`,
+      `git checkout --`, `git restore`, `git setauthor`
+    - hemligheter: `Read` av `~/.ssh`, `~/.config/gh` och `~/.config/rigg`, `printenv`, `env`
+    - ändrar reglerna själva: `Edit` av `~/.claude/**`, `~/.gitconfig` och `.git/config`
+    - installationer: `sudo`, `pacman`, `yay`, `pip install`, `npm install`
+    - Inte `rm` eller `mv`: det blir för många frågor. Git skyddar det som är incheckat.
+  - **Aliaset `eye-claude`:** `alias eye-claude='claude --settings ~/.config/agentic-eye/agent-settings.json'`.
+    Ett alias och inte ett skript, så att rigg:s shell-funktion `claude()` fortfarande väljer Claude-konto
+    (`CLAUDE_CONFIG_DIR`). Alla Claude-flaggor fungerar: `eye-claude --continue`, `eye-claude --resume`.
+    `--settings` gäller bara processen: återupptas sessionen med vanliga `claude --resume` saknas
+    reglerna.
+  - **Kontroll i bevakaren:** läser Claude-processens kommandorad i agentens pane (`/proc/<pid>/cmdline`,
+    pid via `herdr pane process-info` eller pane:ns tty) och letar efter `--settings` med regelfilen.
+    - Agentväljaren markerar sessioner utan regler (`⚠ utan regler`).
+    - Vid bindning, och ny bindning efter omstart: varning i loggen och en notis i VM:n.
+    - Varnar också för `--dangerously-skip-permissions`.
+  - **Inställning per VM:** `rules = warn | strict | off`.
+    - `warn` (standard): varna, väck agenten som vanligt.
+    - `strict`: väck inte en agent utan regler. Meddelandet blir kvar oläst och VM:n får en notis om
+      varför.
+    - `off`: ingen kontroll.
+  - **Begränsningar (README):**
+    - Reglerna jämför kommandotexten: `bash -c "git push"` eller `python3 -c …` matchar inte. I
+      `default`-läge kräver de ändå godkännande, i auto-läge kan de slinka igenom.
+    - Kontrollen skyddar mot att man glömmer, inte mot den som medvetet går runt den.
+    - På jobbet läggs centrala regler (managed settings) ovanpå. Med `allowManagedPermissionRulesOnly`
+      ignoreras regelfilen.
 
 ## Idéer, inte bestämda
 
