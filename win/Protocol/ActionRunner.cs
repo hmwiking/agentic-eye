@@ -41,7 +41,9 @@ namespace AgenticEye.Protocol
                 "error" => ToastLevel.Error,
                 _ => ToastLevel.Info,
             };
-            ToastForm.Show("agent › " + title, body, level);
+            // Agentens svar ska hinna läsas: minst 15 s, längre för lång text. Fel stannar tills de klickas bort.
+            int seconds = level == ToastLevel.Error ? 0 : Math.Min(60, Math.Max(15, body.Length / 12));
+            ToastForm.Show("agent › " + title, body, level, seconds);
             return null;
         }
 
