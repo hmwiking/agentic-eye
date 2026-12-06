@@ -73,7 +73,7 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
 
 ## Kom igång på värden
 
-1. Kör installationsskriptet:
+1. Kör installationsskriptet, från där du har repot (här `~/Code/agentic-eye`):
    ```
    ~/Code/agentic-eye/tools/install.sh
    source ~/.bashrc
@@ -83,7 +83,8 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    `--claude-dir DIR` för andra), skapar regelfilen,
    lägger aliaset `eye-claude` i `~/.bashrc` mellan `# BEGIN agentic-eye` och `# END agentic-eye`, och
    kör `agentic-eye-watch init` om ingen VM finns. Det går att köra flera gånger och skriver aldrig över
-   något som inte är dess egna symlänkar. `--uninstall` tar bort länkarna och aliaset men lämnar
+   något som inte är dess egna symlänkar. Har du flyttat repot: kör skriptet igen från den nya platsen,
+   så ersätts länkar som pekar på den gamla. `--uninstall` tar bort länkarna och aliaset men lämnar
    konfigurationen kvar.
 2. Starta agenten med reglerna (se [Regler för agenten](#regler-för-agenten)):
    ```
