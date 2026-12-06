@@ -26,6 +26,9 @@ namespace AgenticEye
         private SettingsForm? settings;
         private RegionOverlay? overlay;
         private readonly CommandInbox commands;
+
+        /// <summary>Meddelanden som följs bara för historiken: svar på frågor ger inga notiser om kvitton.</summary>
+        private readonly HashSet<string> quiet = new HashSet<string>();
         private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer { Interval = 400 };
 
         public TrayContext()
@@ -82,6 +85,11 @@ namespace AgenticEye
             poller.StatusChanged += OnStatus;
             poller.Receipt += OnReceipt;
             commands = new CommandInbox(() => config.SharePath, ui, RunCommand);
+            ActionRunner.AnswerWritten += id => ui.Post(_ =>
+            {
+                quiet.Add(id);
+                poller.Track(id);
+            }, null);
 
             if (!config.Exists || config.ShareProblem() != null)
             {
@@ -171,6 +179,12 @@ namespace AgenticEye
         private void OnReceipt(string id, string state, string? reason)
         {
             Task.Run(() => History.SetStatus(id, state, reason));
+            if (quiet.Contains(id))
+            {
+                if (state == "read" || state == "failed") quiet.Remove(id);
+                return;
+            }
+
             switch (state)
             {
                 case "sent":
