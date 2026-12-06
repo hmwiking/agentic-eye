@@ -19,7 +19,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import VERSION, herdr, picker
+from . import VERSION, herdr, picker, setup
 from . import protocol as p
 from .style import Log, Paint, banner, use_color
 
@@ -411,6 +411,10 @@ def main(argv=None):
     try:
         if argv[:1] == ["agents"]:
             return cmd_agents(out)
+        if argv[:1] == ["init"]:
+            vm = setup.wizard()
+            print(f"  starta bevakaren med: agentic-eye-watch --vm {vm}", file=out)
+            return 0
         if argv[:1] == ["rename"]:
             if len(argv) != 3:
                 print("Användning: agentic-eye-watch rename <pane-id|nr> <namn>", file=sys.stderr)
@@ -432,9 +436,20 @@ def main(argv=None):
 
     vms = p.list_vms()
     if not args.vm:
-        if len(vms) != 1:
-            parser.error("ange --vm (" + (", ".join(vms) if vms else f"ingen konfiguration i {p.config_dir()}") + ")")
-        args.vm = vms[0]
+        interactive = sys.stdin.isatty() and sys.stdout.isatty()
+        try:
+            if len(vms) == 1:
+                args.vm = vms[0]
+            elif not interactive:
+                parser.error("ange --vm (" + (", ".join(vms) if vms else
+                             f"ingen konfiguration i {p.config_dir()}: kör agentic-eye-watch init") + ")")
+            elif vms:
+                args.vm = setup.choose_vm(vms)
+            else:
+                args.vm = setup.wizard()
+        except (setup.SetupError, KeyboardInterrupt, EOFError):
+            print("\n  avbrutet", file=sys.stderr)
+            return 1
     try:
         config = p.load_config(args.vm)
     except (ValueError, OSError) as e:

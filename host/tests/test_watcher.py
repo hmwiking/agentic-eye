@@ -16,7 +16,8 @@ from unittest import mock
 HOST = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOST))
 
-from agentic_eye import cli, herdr, protocol as p  # noqa: E402
+from agentic_eye import cli, herdr, protocol as p, setup  # noqa: E402
+from agentic_eye.watcher import main as watcher_main  # noqa: E402
 from agentic_eye.style import Log  # noqa: E402
 from agentic_eye.watcher import Watcher  # noqa: E402
 
@@ -547,6 +548,78 @@ class CleanupTests(Base):
         self.age(link, 30)
         self.watcher().cleanup()
         self.assertTrue((outside / "viktig.txt").exists())
+
+
+class SetupTests(Base):
+    """Första start: guiden skapar konfiguration och rot, väljaren tar en av flera."""
+
+    def setUp(self):
+        super().setUp()
+        (self.conf_dir / "tia20.toml").unlink()
+        self.new_share = self.root / "Windows" / "agentic-eye"
+        self.new_share.parent.mkdir()
+
+    def run_wizard(self, answers):
+        out = io.StringIO()
+        vm = setup.wizard(inp=io.StringIO("".join(a + "\n" for a in answers)), out=out, color=False)
+        return vm, out.getvalue()
+
+    def test_wizard_creates_config_and_folders(self):
+        vm, out = self.run_wizard([str(self.new_share), "win11"])
+        self.assertEqual(vm, "win11")
+        config = p.load_config("win11")
+        self.assertEqual(config.share, self.new_share)
+        self.assertTrue((self.new_share / p.TO_AGENT).is_dir())
+        self.assertTrue((self.new_share / p.TO_USER).is_dir())
+        self.assertIn("✓", out)
+
+    def test_wizard_asks_again_on_bad_input(self):
+        vm, out = self.run_wizard(["relativ/sökväg", "x", str(self.new_share), "Ogiltigt Namn",
+                                   str(self.new_share), "win11"])
+        self.assertEqual(vm, "win11")
+        self.assertIn("absolut", out)
+        self.assertIn("ogiltigt VM-namn", out)
+
+    def test_wizard_needs_mounted_share(self):
+        with self.assertRaises(setup.SetupError):
+            setup.create("win11", str(self.root / "finns-inte" / "agentic-eye"))
+        self.assertEqual(p.list_vms(), [])
+
+    def test_never_overwrites_config(self):
+        setup.create("win11", str(self.new_share))
+        with self.assertRaises(setup.SetupError):
+            setup.create("win11", str(self.new_share))
+
+    def test_refuses_config_on_share(self):
+        with mock.patch.dict(os.environ, {"AGENTIC_EYE_CONFIG_DIR": str(self.new_share / "conf")}):
+            with self.assertRaises(setup.SetupError):
+                setup.create("win11", str(self.new_share))
+
+    def test_wizard_eof_cancels(self):
+        with self.assertRaises(setup.SetupError):
+            self.run_wizard([])
+
+    def test_choose_vm(self):
+        setup.create("aaa", str(self.new_share))
+        other = self.root / "Windows" / "annan"
+        setup.create("bbb", str(other))
+        pick = lambda answer: setup.choose_vm(["aaa", "bbb"], inp=io.StringIO(answer), out=io.StringIO(), color=False)
+        self.assertEqual(pick("2\n"), "bbb")
+        self.assertEqual(pick("\n"), "aaa")
+        self.assertEqual(pick("ccc\nbbb\n"), "bbb")
+
+    def test_windows_root_hint(self):
+        with mock.patch.object(Path, "home", return_value=Path("/home/u")):
+            self.assertEqual(setup.windows_root("/home/u/Windows/agentic-eye"),
+                             "C:\\Users\\<användare>\\Desktop\\Shared\\agentic-eye")
+        self.assertEqual(setup.windows_root("/mnt/hgfs/Claude/agentic-eye"), "Z:\\agentic-eye")
+        self.assertIsNone(setup.windows_root("/srv/annat"))
+
+    def test_watcher_without_tty_points_to_init(self):
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
+            watcher_main(["--once"])
+        self.assertIn("agentic-eye-watch init", err.getvalue())
 
 
 class ScriptTests(Base):

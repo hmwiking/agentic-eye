@@ -81,18 +81,22 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    ```
    ln -s ~/Code/agentic-eye/agent/skills/agentic-eye ~/.claude/skills/agentic-eye
    ```
-3. Skapa en konfiguration per VM, till exempel `~/.config/agentic-eye/tia20.toml`, utifrån
-   `host/config.example.toml`. Den behöver minst `share`, till exempel
-   `share = "/home/<du>/Windows/agentic-eye"` (dockur/windows) eller
-   `share = "/mnt/hgfs/Claude/agentic-eye"` (VMware).
-4. Skapa roten i den delade mappen en gång, med `to-agent/` och `to-user/` i den.
-5. Starta bevakaren i en egen herdr-pane:
+3. Starta bevakaren i en egen herdr-pane:
    ```
-   agentic-eye-watch --vm tia20
+   agentic-eye-watch
    ```
-   Du får välja agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter i
-   herdr heter alltid samma sak, så valet sparas inte. Bevakaren håller sig till den valda panen så
-   länge den körs. Stängs panen får du välja en ny.
+   - **Första gången** frågar den efter den delade mappen (den föreslår `~/Windows/agentic-eye` eller
+     `/mnt/hgfs/Claude/agentic-eye`) och ett namn på VM:n. Den skapar `~/.config/agentic-eye/<vm>.toml`
+     och mapparna `to-agent/` och `to-user/`, och visar vilken rot du ska ange i appens Inställningar
+     i VM:n. Samma guide går att köra för sig med `agentic-eye-watch init`.
+   - **Med en konfiguration** används den direkt. **Med flera** väljer du i en lista, eller anger
+     `--vm <namn>`.
+   - Sedan väljer du agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter
+     i herdr heter alltid samma sak, så valet sparas inte. Bevakaren håller sig till den valda panen så
+     länge den körs. Stängs panen får du välja en ny.
+
+Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
+ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
 
 Andra sätt att välja agent:
 - `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt.
