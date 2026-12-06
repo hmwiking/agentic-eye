@@ -5,6 +5,7 @@
   eye status                    bevakarens och VM-appens status
   eye clip TEXT | --stdin | --file F | --image F.png | --files F...   lägg i användarens urklipp i VM:n
   eye notify [--title T] [--level info|warn|error] TEXT              visa en notis i VM:n
+  eye ask FRÅGA [--choice A --choice B] [--free] [--wait S]          fråga användaren i VM:n
 
 VM:n väljs med --vm, annars $EYE_VM, annars den VM vars bevakare är bunden till den här herdr-panen
 ($HERDR_PANE_ID). eye gissar aldrig.
@@ -78,7 +79,19 @@ def _received(folder, m):
         return _local_time(m["created"])
 
 
-def format_message(index, total, folder, m):
+def _question(share, cmd_id):
+    """Frågan agenten ställde med eye ask, eller None. Agentens egen text, inte VM:ns."""
+    if not share or not p.valid_id(cmd_id or ""):
+        return None
+    try:
+        command = json.loads(p.read_limited(Path(share) / p.TO_USER / f"{cmd_id}.cmd", 1024 * 1024))
+    except (OSError, ValueError, p.ProtocolError):
+        return None
+    ask = command.get("ask") if command.get("action") == "ask" else None
+    return p.clean_text(ask.get("question", ""), 500) if isinstance(ask, dict) else None
+
+
+def format_message(index, total, folder, m, share=None):
     lines = [f"── [{index}/{total}] {m['kind'].upper()} · {m['id']} · mottaget {_received(folder, m)}"]
     src = m.get("source") or {}
     if src:
@@ -93,7 +106,8 @@ def format_message(index, total, folder, m):
             parts.append("rect: " + ",".join(str(v) for v in src["rect"]))
         lines.append("källa (data): " + " · ".join(parts))
     if m.get("in_reply_to"):
-        lines.append(f"svar på: {m['in_reply_to']}")
+        question = _question(share, m["in_reply_to"])
+        lines.append(f"svar på din fråga {m['in_reply_to']}" + (f": \"{question}\"" if question else ""))
     comment = m.get("comment", "").strip()
     if comment:
         lines.append("användarens kommentar:")
@@ -145,7 +159,7 @@ def cmd_read(config, args):
                 folder = target
             p.set_receipt(config.share, m["id"], "read")
         print()
-        print("\n".join(format_message(i, len(messages), folder, m)))
+        print("\n".join(format_message(i, len(messages), folder, m, config.share)))
     return 0
 
 
@@ -276,6 +290,81 @@ def cmd_notify(config, args):
     return _send(config, "notify", body, [], args)
 
 
+MAX_CHOICES = 6
+
+
+def _consume_answer(config, cmd_id, seconds=10):
+    """
+    Svaret kommer också som ett meddelande (kind answer) som väcker agenten. Den som redan har fått
+    svaret med --wait ska inte väckas en gång till för samma sak: markera meddelandet läst.
+    """
+    base = p.state_dir(config.vm)
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        for folder, m in load_messages(base / "inbox"):
+            if m.get("kind") == "answer" and m.get("in_reply_to") == cmd_id:
+                target = base / "read" / folder.name
+                if not target.exists():
+                    shutil.move(str(folder), str(target))
+                p.set_receipt(config.share, m["id"], "read")
+                return True
+        time.sleep(0.5)
+    return False
+
+
+def cmd_ask(config, args):
+    question = p.clean_text(args.question, 500).strip()
+    choices = [p.clean_text(c, 40).strip() for c in (args.choice or [])]
+    if not question:
+        print("eye ask: frågan är tom", file=sys.stderr)
+        return 2
+    if not choices and not args.free:
+        print("eye ask: ange minst en --choice, eller --free för fritext", file=sys.stderr)
+        return 2
+    if len(choices) > MAX_CHOICES or any(not c for c in choices) or len({c.lower() for c in choices}) != len(choices):
+        print(f"eye ask: högst {MAX_CHOICES} val, inga tomma och inga dubbletter", file=sys.stderr)
+        return 2
+    body = {"question": question, "choices": choices, "free_text": bool(args.free), "timeout_s": args.timeout}
+    if not (config.share / p.TO_USER).is_dir():
+        print(f"eye: {config.share / p.TO_USER} saknas", file=sys.stderr)
+        return 1
+    if not _vm_alive(config):
+        print("eye: varning: VM-appen har inte hörts av på 30 s. Frågan väntar i högst "
+              f"{args.ttl} s på att den startar.", file=sys.stderr)
+    cmd_id = p.write_command(config.share, "ask", body, ttl=args.ttl)
+    if not args.wait:
+        print(f"frågan är skickad till VM:n {config.vm}: {cmd_id}")
+        print("Svaret kommer som ett meddelande (eye read) när användaren har svarat.")
+        return 0
+    deadline = time.time() + args.wait
+    while time.time() < deadline:
+        state, reason = p.command_receipt(config.share, cmd_id)
+        if state == "answer":
+            answer = p.read_answer(config.share, cmd_id)
+            if answer is None:
+                print(f"eye: svaret på {cmd_id} gick inte att läsa, se eye read", file=sys.stderr)
+                return 1
+            print(f"═══ svar från användaren i VM:n {config.vm} · {cmd_id} ═══")
+            print(f"fråga: {question}")
+            if answer.get("choice"):
+                print(f"val:   {answer['choice']}")
+            if answer.get("text"):
+                print("fritext:")
+                print("\n".join("  > " + line for line in answer["text"].splitlines()))
+            _consume_answer(config, cmd_id)
+            return 0
+        if state == "failed":
+            print(f"eye: inget svar: {reason or 'okänt fel'}", file=sys.stderr)
+            return 1
+        if state == "done":
+            print("eye: VM:n kvitterade utan svar", file=sys.stderr)
+            return 1
+        time.sleep(0.5)
+    print(f"eye: inget svar inom {args.wait} s ({cmd_id}). Frågan ligger kvar i VM:n, och svaret kommer "
+          "som ett meddelande (eye read).", file=sys.stderr)
+    return 2
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="eye", description="agentic-eye för agenten.")
     parser.add_argument("--vm")
@@ -298,7 +387,12 @@ def main(argv=None):
     notify.add_argument("text")
     notify.add_argument("--title", default="agenten")
     notify.add_argument("--level", choices=("info", "warn", "error"), default="info")
-    for command in (clip, notify):
+    ask = sub.add_parser("ask", parents=[common], help="ställ en fråga i VM:n, med knappar och/eller fritext")
+    ask.add_argument("question")
+    ask.add_argument("--choice", action="append", help="ett svarsalternativ (upprepa för fler, högst 6)")
+    ask.add_argument("--free", action="store_true", help="användaren kan också skriva ett fritt svar")
+    ask.add_argument("--timeout", type=int, default=600, help="sekunder frågan visas i VM:n (standard 600)")
+    for command in (clip, notify, ask):
         command.add_argument("--wait", type=int, default=0, metavar="S", help="vänta högst S sekunder på kvitto")
         command.add_argument("--ttl", type=int, default=600, help="sekunder kommandot gäller (standard 600)")
     args = parser.parse_args(argv)
@@ -307,7 +401,8 @@ def main(argv=None):
     except (ValueError, OSError) as e:
         print(f"eye: {e}", file=sys.stderr)
         return 1
-    commands = {"read": cmd_read, "list": cmd_list, "status": cmd_status, "clip": cmd_clip, "notify": cmd_notify}
+    commands = {"read": cmd_read, "list": cmd_list, "status": cmd_status, "clip": cmd_clip, "notify": cmd_notify,
+                "ask": cmd_ask}
     return commands[args.command](config, args)
 
 

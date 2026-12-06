@@ -392,9 +392,7 @@ class EyeTests(Base):
             self.run_eye("status", env={"HERDR_PANE_ID": "nope"})
 
 
-class CommandTests(Base):
-    """eye clip och eye notify: kommandon från agenten till VM:n."""
-
+class EyeHelpers(Base):
     def run_eye(self, *args, stdin=None):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err), \
@@ -404,6 +402,10 @@ class CommandTests(Base):
 
     def commands(self):
         return sorted((self.share / p.TO_USER).glob("*.cmd"))
+
+
+class CommandTests(EyeHelpers):
+    """eye clip och eye notify: kommandon från agenten till VM:n."""
 
     def test_clip_text_writes_valid_command(self):
         code, out, _ = self.run_eye("clip", "hej från agenten")
@@ -499,6 +501,82 @@ class CommandTests(Base):
         (self.share / p.VM_STATUS).write_text("{}")
         _, _, err = self.run_eye("clip", "y")
         self.assertNotIn("VM-appen har inte hörts av", err)
+
+
+class AskTests(EyeHelpers):
+    """eye ask: frågan till VM:n, svaret tillbaka."""
+
+    def answer(self, cmd_id, choice=None, text="", message_id=None):
+        to_user = self.share / p.TO_USER
+        data = {"v": 1, "choice": choice, "text": text, "message": message_id}
+        (to_user / f"{cmd_id}.answer").write_text(json.dumps(data))
+
+    def test_ask_writes_command(self):
+        code, out, _ = self.run_eye("ask", "Bygga om?", "--choice", "Ja", "--choice", "Nej", "--free")
+        self.assertEqual(code, 0)
+        data = json.loads(self.commands()[0].read_text())
+        self.assertEqual(data["action"], "ask")
+        self.assertEqual(data["ask"], {"question": "Bygga om?", "choices": ["Ja", "Nej"], "free_text": True,
+                                       "timeout_s": 600})
+
+    def test_ask_validation(self):
+        self.assertEqual(self.run_eye("ask", "Fråga")[0], 2)                         # inga val, ingen fritext
+        self.assertEqual(self.run_eye("ask", "Fråga", "--choice", "a", "--choice", "A")[0], 2)
+        many = [x for i in range(7) for x in ("--choice", str(i))]
+        self.assertEqual(self.run_eye("ask", "Fråga", *many)[0], 2)
+        self.assertEqual(self.commands(), [])
+
+    def test_ask_wait_prints_answer_and_consumes_message(self):
+        import threading
+
+        def vm():
+            for _ in range(100):
+                cmds = self.commands()
+                if cmds:
+                    cmd_id = cmds[0].name[:-4]
+                    msg_id = self.send(comment="Ja\nmen vänta till lunch", kind="answer", in_reply_to=cmd_id)
+                    self.watcher().poll()
+                    self.answer(cmd_id, "Ja", "men vänta till lunch", msg_id)
+                    return
+                time.sleep(0.05)
+
+        thread = threading.Thread(target=vm)
+        thread.start()
+        code, out, _ = self.run_eye("ask", "Bygga om?", "--choice", "Ja", "--choice", "Nej", "--free", "--wait", "10")
+        thread.join()
+        self.assertEqual(code, 0)
+        self.assertIn("val:   Ja", out)
+        self.assertIn("> men vänta till lunch", out)
+        # Agenten har redan svaret: meddelandet ligger som läst och väcker inte igen.
+        self.assertEqual(cli.load_messages(p.state_dir("tia20") / "inbox"), [])
+
+    def test_ask_wait_failed(self):
+        import threading
+
+        def vm():
+            for _ in range(100):
+                cmds = self.commands()
+                if cmds:
+                    (self.share / p.TO_USER / (cmds[0].name[:-4] + ".failed")).write_text("reason=användaren stängde frågan\n")
+                    return
+                time.sleep(0.05)
+
+        thread = threading.Thread(target=vm)
+        thread.start()
+        code, _, err = self.run_eye("ask", "X?", "--free", "--wait", "10")
+        thread.join()
+        self.assertEqual(code, 1)
+        self.assertIn("stängde frågan", err)
+
+    def test_read_shows_the_question(self):
+        _, out, _ = self.run_eye("ask", "Vilken CPU?", "--free")
+        cmd_id = self.commands()[0].name[:-4]
+        self.send(comment="1516-3", kind="answer", in_reply_to=cmd_id)
+        self.watcher().poll()
+        _, out, _ = self.run_eye("read")
+        self.assertIn('svar på din fråga', out)
+        self.assertIn('"Vilken CPU?"', out)
+        self.assertIn("> 1516-3", out)
 
 
 class BannerTests(unittest.TestCase):

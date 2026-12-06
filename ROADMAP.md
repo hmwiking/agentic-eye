@@ -24,7 +24,7 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 
 ## v2
 
-- [ ] **Frågor med knappar**: `eye ask "Fråga" --choice Ja --choice Nej [--free] [--wait]`. VM:n visar
+- [x] **Frågor med knappar**: `eye ask "Fråga" --choice Ja --choice Nej [--free] [--wait]`. VM:n visar
   frågan med knappar eller fritext, och svaret går tillbaka som `.answer` och som ett meddelande med
   `kind: "answer"` som väcker agenten. Protokollet har redan stöd för det.
 - [ ] **Historik** över det som skickats och tagits emot, i appen.

@@ -35,6 +35,9 @@ namespace AgenticEye.Protocol
         public string? WindowTitle { get; set; }
         public string? Process { get; set; }
         public int[]? Rect { get; set; }
+
+        /// <summary>Kommandot (ask) som meddelandet svarar på.</summary>
+        public string? InReplyTo { get; set; }
     }
 
     internal static class OutboxWriter
@@ -105,7 +108,7 @@ namespace AgenticEye.Protocol
                 ["comment"] = message.Comment,
                 ["source"] = source,
                 ["attachments"] = attachments,
-                ["in_reply_to"] = null,
+                ["in_reply_to"] = message.InReplyTo,
             };
             SafePaths.AtomicWrite(Path.Combine(toAgent, id + ".msg"), Encoding.UTF8.GetBytes(Json.Write(manifest)));
             return id;
