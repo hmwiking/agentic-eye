@@ -4,7 +4,7 @@
   eye list                      lista olästa och nyligen lästa meddelanden
   eye status                    bevakarens och VM-appens status
   eye clip TEXT | --stdin | --file F | --image F.png | --files F...   lägg i användarens urklipp i VM:n
-  eye notify [--title T] [--level info|warn|error] TEXT              visa en notis i VM:n
+  eye notify [--title T] [--level info|warn|error] TEXT              visa en notis i VM:n (rubrik: AGENT › VM-namnet)
   eye ask FRÅGA [--choice A --choice B] [--free] [--wait S]          fråga användaren i VM:n
 
 VM:n väljs med --vm, annars $EYE_VM, annars den VM vars bevakare är bunden till den här herdr-panen
@@ -286,7 +286,7 @@ def cmd_clip(config, args):
 
 
 def cmd_notify(config, args):
-    body = {"title": p.clean_text(args.title, 80), "body": p.clean_text(args.text, 2000), "level": args.level}
+    body = {"title": p.clean_text(args.title or config.vm, 80), "body": p.clean_text(args.text, 2000), "level": args.level}
     return _send(config, "notify", body, [], args)
 
 
@@ -385,7 +385,7 @@ def main(argv=None):
     clip.add_argument("--files", nargs="+", help="filer som läggs i VM:ns Hämtade filer och i urklippet")
     notify = sub.add_parser("notify", parents=[common], help="visa en notis i VM:n")
     notify.add_argument("text")
-    notify.add_argument("--title", default="agenten")
+    notify.add_argument("--title", help="rubrik efter AGENT › (standard: VM-namnet)")
     notify.add_argument("--level", choices=("info", "warn", "error"), default="info")
     ask = sub.add_parser("ask", parents=[common], help="ställ en fråga i VM:n, med knappar och/eller fritext")
     ask.add_argument("question")
