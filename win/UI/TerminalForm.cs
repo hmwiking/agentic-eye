@@ -17,6 +17,9 @@ namespace AgenticEye.UI
         public static Font MonoFont(float size = 10f, FontStyle style = FontStyle.Regular) =>
             new Font(Theme.FontFamily, size, style, GraphicsUnit.Point);
 
+        /// <summary>Ögat från systemfältet, delat av alla fönster (titelraden och aktivitetsfältet).</summary>
+        private static readonly Lazy<Icon> WindowIcon = new Lazy<Icon>(() => PixelIcon.Create(Theme.Bright));
+
         public string Heading { get; set; } = "AGENTIC-EYE";
 
         public Color BorderColor { get; set; } = Theme.Mid;
@@ -27,6 +30,7 @@ namespace AgenticEye.UI
         public TerminalForm()
         {
             FormBorderStyle = Chromeless ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            Icon = WindowIcon.Value;
             BackColor = Theme.Background;
             ForeColor = Theme.Pale;
             Font = MonoFont();
