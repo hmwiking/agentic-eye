@@ -15,6 +15,9 @@ namespace AgenticEye.UI
     {
         private readonly TextBox? freeText;
         private readonly Label countdown;
+        private readonly Label questionLabel;
+        private readonly TableLayoutPanel layout;
+        private readonly bool hasChoices;
         private readonly Timer tick = new Timer { Interval = 1000 };
         private readonly DateTime deadline;
         private bool answered;
@@ -39,23 +42,26 @@ namespace AgenticEye.UI
             Size = new Size(width, allowFree ? 330 : 230);
             Location = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
 
-            var layout = new TableLayoutPanel
+            hasChoices = choices.Count > 0;
+            layout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
                 RowCount = 4,
                 BackColor = Color.Transparent,
             };
+            // Kolumnen följer fönstrets bredd. Utan stilen växer den till det bredaste innehållet, och
+            // då hamnar textrutan och raden längst ner utanför fönstret.
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
 
-            var q = MakeLabel("> " + question, Theme.Bright, 11f, FontStyle.Bold);
-            q.MaximumSize = new Size(width - 2 * Pad - 20, 0);
-            q.Margin = new Padding(0, 4, 0, 10);
-            layout.Controls.Add(q, 0, 0);
+            questionLabel = MakeLabel("> " + question, Theme.Bright, 11f, FontStyle.Bold);
+            questionLabel.Margin = new Padding(0, 4, 0, 10);
+            layout.Controls.Add(questionLabel, 0, 0);
 
             if (allowFree)
             {
@@ -93,11 +99,26 @@ namespace AgenticEye.UI
             layout.Controls.Add(buttons, 0, 2);
 
             countdown = MakeLabel("", Theme.Dim, 9f);
+            countdown.AutoSize = false;
+            countdown.AutoEllipsis = true;
+            countdown.Dock = DockStyle.Fill;
+            countdown.Height = countdown.Font.Height + 6;
             countdown.Margin = new Padding(0, 8, 0, 0);
             layout.Controls.Add(countdown, 0, 3);
             UpdateCountdown();
             tick.Tick += (_, _) => UpdateCountdown();
             tick.Start();
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            // Frågan radbryts efter fönstrets bredd, även när fönstret ändrar storlek.
+            if (questionLabel != null && layout != null)
+            {
+                questionLabel.MaximumSize = new Size(Math.Max(layout.ClientSize.Width - 8, 50), 0);
+            }
+
+            base.OnLayout(levent);
         }
 
         /// <summary>Dyker upp utan att ta fokus från fönstret användaren arbetar i.</summary>
@@ -113,7 +134,8 @@ namespace AgenticEye.UI
             }
 
             string keys = freeText != null ? "enter skickar texten · shift+enter ny rad · " : "";
-            countdown.Text = $"svara inom {(int)left.TotalMinutes}:{left.Seconds:00} · {keys}1–9 väljer · esc stänger utan svar";
+            string digits = hasChoices ? "1–9 väljer · " : "";
+            countdown.Text = $"svara inom {(int)left.TotalMinutes}:{left.Seconds:00} · {keys}{digits}esc stänger utan svar";
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
