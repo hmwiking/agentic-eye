@@ -16,6 +16,9 @@ namespace AgenticEye.Protocol
     /// </summary>
     internal static class ActionRunner
     {
+        /// <summary>Ett svar på en fråga är skrivet som meddelande (ID). Följs för historikens status.</summary>
+        public static event Action<string>? AnswerWritten;
+
         /// <returns>null om det gick bra, annars orsaken (blir .failed med reason=).</returns>
         public static string? Run(IncomingCommand command)
         {
@@ -83,6 +86,8 @@ namespace AgenticEye.Protocol
                     try
                     {
                         messageId = OutboxWriter.Write(Path.Combine(command.Share, "to-agent"), message);
+                        History.RecordOutgoing(messageId, message);
+                        AnswerWritten?.Invoke(messageId);
                     }
                     catch (Exception e)
                     {
@@ -97,6 +102,7 @@ namespace AgenticEye.Protocol
                         ["message"] = messageId,
                     };
                     command.Answer(Json.Write(answer));
+                    History.SetStatus(command.Id, "answered", comment);
                 });
             };
             form.Dismissed += reason => command.Complete(reason);

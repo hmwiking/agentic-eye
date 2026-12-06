@@ -56,6 +56,12 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
 Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
 `Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
 
+**Historik:** appen sparar allt som skickas och tas emot i `%APPDATA%\agentic-eye\history\`, en mapp
+per meddelande med `meta.json` (tid, riktning, typ, text, status) och filerna. **Allt sparas i
+klartext**, också urklipp och markerad text som kan innehålla lösenord. Poster äldre än 30 dagar tas
+bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar. Ett
+fönster för att läsa och rensa historiken kommer senare (se `ROADMAP.md`).
+
 ### Felsökning
 
 - **Loggen** finns i `%APPDATA%\agentic-eye\agentic-eye.log` och i den delade mappen som

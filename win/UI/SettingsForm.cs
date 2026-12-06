@@ -13,6 +13,8 @@ namespace AgenticEye.UI
         private readonly Label shareStatus;
         private readonly Dictionary<string, TextBox> hotkeyBoxes = new Dictionary<string, TextBox>();
         private readonly Dictionary<string, Label> hotkeyStatus = new Dictionary<string, Label>();
+        private readonly TextBox historyDays;
+        private readonly TextBox historyMegabytes;
 
         public event Action? InstallRequested;
         public event Action? DiagnoseRequested;
@@ -75,6 +77,10 @@ namespace AgenticEye.UI
                 hotkeyStatus[action] = label;
             }
 
+            Section(layout, "HISTORIK", $"allt som skickas och tas emot sparas i klartext i {History.Folder}");
+            historyDays = LimitRow(layout, "dagar", config.HistoryDays, "äldre poster tas bort · 0 = ingen gräns");
+            historyMegabytes = LimitRow(layout, "MB", config.HistoryMegabytes, "de äldsta tas bort när historiken blir större · 0 = ingen gräns");
+
             Section(layout, "SYSTEM", $"{OsInfo.Name} · build {OsInfo.Build} · .NET release {OsInfo.DotNetRelease}");
             var buttons = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 8, 0, 0) };
             var save = MakeButton("SPARA");
@@ -108,6 +114,28 @@ namespace AgenticEye.UI
             layout.SetColumnSpan(sub, 3);
         }
 
+        private static TextBox LimitRow(TableLayoutPanel layout, string name, int value, string note)
+        {
+            var box = MakeTextBox();
+            box.Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            box.Dock = DockStyle.Fill;
+            var label = MakeLabel(note, Theme.Dim, 9f);
+            label.MaximumSize = new Size(300, 0);
+            box.TextChanged += (_, _) =>
+            {
+                bool ok = ParseLimit(box.Text) != null;
+                label.Text = ok ? note : "✗ ett heltal, 0 eller större";
+                label.ForeColor = ok ? Theme.Dim : Theme.Amber;
+            };
+            layout.Controls.Add(MakeLabel(name, Theme.Pale));
+            layout.Controls.Add(box);
+            layout.Controls.Add(label);
+            return box;
+        }
+
+        private static int? ParseLimit(string text) =>
+            int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : null;
+
         private void CheckShare()
         {
             var probe = new Config { SharePath = share.Text.Trim() };
@@ -127,6 +155,21 @@ namespace AgenticEye.UI
                 }
             }
 
+            int? days = ParseLimit(historyDays.Text), megabytes = ParseLimit(historyMegabytes.Text);
+            if (days == null)
+            {
+                historyDays.Focus();
+                return;
+            }
+
+            if (megabytes == null)
+            {
+                historyMegabytes.Focus();
+                return;
+            }
+
+            config.HistoryDays = days.Value;
+            config.HistoryMegabytes = megabytes.Value;
             config.SharePath = share.Text.Trim();
             foreach (var pair in hotkeyBoxes)
             {
