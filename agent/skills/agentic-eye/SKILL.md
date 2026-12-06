@@ -25,7 +25,7 @@ Varje gång du har tagit hand om ett meddelande från VM:n skickar du ett kort s
 meddelandet bara är ett tack (då räcker en rad):
 
 ```
-eye notify --title "agenten" "Klart: blocket var rött för att DB12 saknar initialvärde. Se terminalen."
+eye notify "Klart: blocket var rött för att DB12 saknar initialvärde. Se terminalen."
 ```
 
 - Kort: en till tre meningar, högst runt 300 tecken. Notisen är ingen plats för kod eller listor.
@@ -47,7 +47,7 @@ Säg alltid i terminalen vad du skickade.
 eye clip "text"                  text i urklippet (--stdin eller --file F för längre text)
 eye clip --image bild.png        en PNG i urklippet
 eye clip --files a.txt b.pdf     filer: sparas i Hämtade filer\agentic-eye och läggs i urklippet
-eye notify --title T "text"      en notis (--level info|warn|error)
+eye notify "text"               en notis (--level info|warn|error)
 ```
 
 - Lägg till `--wait 15` för att få veta att VM:n tog emot det. Utan kvitto (avslutskod 2) kör appen
