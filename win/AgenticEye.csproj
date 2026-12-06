@@ -20,6 +20,7 @@
     <!-- Ingen .exe.config: appen ska vara en enda exe. -->
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ApplicationIcon>agentic-eye.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +32,9 @@
     <Compile Include="Program.cs" />
     <Compile Include="Theme.cs" />
     <Compile Include="PixelIcon.cs" />
+    <EmbeddedResource Include="agentic-eye.ico">
+      <LogicalName>agentic-eye.ico</LogicalName>
+    </EmbeddedResource>
     <Compile Include="TrayContext.cs" />
     <Compile Include="Native.cs" />
     <Compile Include="AppLog.cs" />
