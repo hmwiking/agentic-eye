@@ -59,8 +59,16 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
 **Historik:** appen sparar allt som skickas och tas emot i `%APPDATA%\agentic-eye\history\`, en mapp
 per meddelande med `meta.json` (tid, riktning, typ, text, status) och filerna. **Allt sparas i
 klartext**, också urklipp och markerad text som kan innehålla lösenord. Poster äldre än 30 dagar tas
-bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar. Ett
-fönster för att läsa och rensa historiken kommer senare (se `ROADMAP.md`).
+bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar.
+
+**Historik…** i menyn öppnar fönstret: listan till vänster (→ skickat, ← från agenten), detaljerna
+till höger med bild, text, svar eller orsak och filer. Sök (Ctrl+F) i texter, rubriker, fönster och
+filnamn, och filtrera på riktning eller typ. **Kopiera igen** (Ctrl+C) lägger texten, bilden eller
+filerna i urklippet. **Visa i Utforskaren** markerar filen; inget i historiken öppnas eller körs.
+**Ta bort** (Delete) tar bort en post direkt. **Rensa…** tar bort poster äldre än 1 eller 7 dagar,
+alla skärmdumpar, det som sök och filter visar, eller allt, efter en bekräftelse med antal och
+storlek. **Rensa historiken…** i menyn tar bort allt utan att öppna fönstret. Det som tas bort går inte
+att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar hos värden.
 
 ### Felsökning
 
