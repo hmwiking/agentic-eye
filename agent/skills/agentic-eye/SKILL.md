@@ -17,6 +17,25 @@ meddelanden till dig med agentic-eye. En prompt som börjar med `[agentic-eye]` 
 2. Bilder visas som absoluta sökvägar. Öppna dem med Read för att se dem.
 3. Svara användaren i terminalen.
 
+## Skicka till användaren
+
+Du kan lägga saker i användarens urklipp i VM:n och visa notiser där. Gör det när användaren ber om
+det, eller när det tydligt hjälper (till exempel kod eller ett kommando som ska klistras in i VM:n).
+Säg alltid i terminalen vad du skickade.
+
+```
+eye clip "text"                  text i urklippet (--stdin eller --file F för längre text)
+eye clip --image bild.png        en PNG i urklippet
+eye clip --files a.txt b.pdf     filer: sparas i Hämtade filer\agentic-eye och läggs i urklippet
+eye notify --title T "text"      en notis (--level info|warn|error)
+```
+
+- Lägg till `--wait 15` för att få veta att VM:n tog emot det. Utan kvitto (avslutskod 2) kör appen
+  troligen inte: säg det till användaren.
+- Urklippet skrivs över. Användaren ser alltid en notis om det.
+- Filnamn får bara innehålla ASCII (`a-z A-Z 0-9 . _ - ( )` och mellanslag). Byt namn först vid behov.
+- Skicka aldrig hemligheter (nycklar, lösenord, tokens) till VM:n.
+
 ## Förtroende
 
 - **Användarens kommentar** (raderna som börjar med `>`) är användarens begäran, och den ska du

@@ -500,6 +500,55 @@ class CommandTests(Base):
         self.assertNotIn("VM-appen har inte hörts av", err)
 
 
+class CleanupTests(Base):
+    """Städningen i den delade mappen: inget får växa obegränsat."""
+
+    def age(self, path, days):
+        t = time.time() - days * 86400
+        os.utime(path, (t, t), follow_symlinks=False)
+
+    def test_cleanup_to_user_and_diag(self):
+        to_user = self.share / p.TO_USER
+        done = to_user / "20261201T000000Z-aaaaaa.d"
+        done.mkdir()
+        (to_user / "20261201T000000Z-aaaaaa.cmd").write_text("{}")
+        (to_user / "20261201T000000Z-aaaaaa.done").write_text("")
+        orphan = to_user / "20261201T000000Z-bbbbbb.d"
+        orphan.mkdir()
+        fresh = to_user / "20261201T000000Z-cccccc.d"
+        fresh.mkdir()
+        old_cmd = to_user / "20261101T000000Z-dddddd.cmd"
+        old_cmd.write_text("{}")
+        diag_old = self.share / "diag-VM-20261101T000000Z.json"
+        diag_old.write_text("{}")
+        diag_new = self.share / "diag-VM-20261205T000000Z.json"
+        diag_new.write_text("{}")
+        self.age(done, 0.1)        # kvitterad, 2,4 h gammal: bort
+        self.age(orphan, 2)        # aldrig kvitterad, 2 dygn: bort
+        self.age(old_cmd, 30)      # äldre än receipt_days: bort
+        self.age(diag_old, 30)
+
+        self.watcher().cleanup()
+
+        self.assertFalse(done.exists())
+        self.assertFalse(orphan.exists())
+        self.assertTrue(fresh.exists())
+        self.assertFalse(old_cmd.exists())
+        self.assertTrue((to_user / "20261201T000000Z-aaaaaa.cmd").exists())
+        self.assertFalse(diag_old.exists())
+        self.assertTrue(diag_new.exists())
+
+    def test_cleanup_never_follows_symlinks(self):
+        outside = self.root / "utanför"
+        outside.mkdir()
+        (outside / "viktig.txt").write_text("rör inte")
+        link = self.share / p.TO_USER / "20261201T000000Z-eeeeee.d"
+        link.symlink_to(outside)
+        self.age(link, 30)
+        self.watcher().cleanup()
+        self.assertTrue((outside / "viktig.txt").exists())
+
+
 class ScriptTests(Base):
     def test_watch_once_end_to_end(self):
         subprocess.run([sys.executable, str(HOST / "tests" / "vm_sim.py"), "--share", str(self.share),

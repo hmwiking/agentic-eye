@@ -26,4 +26,5 @@ Se `README.md` för vad det är, `PROTOCOL.md` för filformatet och `DEVELOPMENT
 - Utseendet är grön fosfor och terminalkänsla (`style.py`, och `win/Theme.cs` senare). Håll den
   stilen i nya ytor.
 - Tester: `python3 -m unittest discover -s host/tests`. Kör dem före varje commit.
-- Git: fråga innan commit och push. Ingen Claude-attribution i commit-meddelanden.
+- Git: allt arbete på en egen gren från `dev`, in via PR till `dev` (se `DEVELOPMENT.md`). Ingen
+  Claude-attribution i commit-meddelanden.
