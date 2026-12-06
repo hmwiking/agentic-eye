@@ -77,7 +77,13 @@ done
 # link <mål> <länk>: skapar länken, eller lämnar den om den redan pekar rätt.
 link() {
     local target=$1 path=$2
-    if [[ -L $path ]]; then
+    if [[ -L $path && ! -e $path ]]; then
+        # Pekar på något som inte finns längre, till exempel ett repo som flyttats.
+        local old
+        old=$(readlink "$path")
+        ln -sfn "$target" "$path"
+        ok "ersatt, pekade på $old som inte finns" "$path → $target"
+    elif [[ -L $path ]]; then
         if [[ $(readlink -f "$path") == "$(readlink -f "$target")" ]]; then
             ok "finns redan" "$path"
         else
