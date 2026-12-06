@@ -4,8 +4,9 @@
 
 ```
 tools/build.sh          värdens tester och Windows-appen (bin/agentic-eye.exe)
+tools/install.sh        installera på värden (symlänkar, skill, regelfil, alias), --uninstall tar bort
 tools/build.sh test     bara testerna
-tools/deploy.sh         bygg och lägg exe-filen i ~/Windows/agentic-eye-app/
+tools/deploy.sh --out ~/Windows/agentic-eye-app   bygg och lägg exe-filen i mappen
 ```
 
 Windows-appen byggs på Linux med `dotnet` mot .NET Framework 4.8 (referenssammansättningarna hämtas
@@ -13,7 +14,7 @@ automatiskt). Nya `.cs`-filer måste läggas till i `win/AgenticEye.csproj`, som
 
 ## Prova en ny version i VM:n
 
-1. `tools/deploy.sh`. Exe-filen får ett nytt namn för varje bygge (`agentic-eye-<version>-<sha>.exe`),
+1. `tools/deploy.sh --out ~/Windows/agentic-eye-app`. Mappen måste anges varje gång. Exe-filen får ett nytt namn för varje bygge (`agentic-eye-<version>-<sha>.exe`),
    och de gamla tas bort.
 2. I VM:n: skapa en ny mapp i `agentic-eye-app` (Ctrl+Shift+N), ta bort den och tryck F5. Annars
    visar Utforskaren en gammal lista (se nedan).

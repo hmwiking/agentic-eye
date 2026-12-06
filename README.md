@@ -26,7 +26,7 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
 
 ## Kom igång i VM:n
 
-1. `tools/deploy.sh` bygger exe-filen och lägger den i `~/Windows/agentic-eye-app/` som
+1. `tools/deploy.sh --out ~/Windows/agentic-eye-app` bygger exe-filen och lägger den i mappen som
    `agentic-eye-<version>-<sha>.exe`, med ett nytt namn för varje bygge.
 2. Starta den därifrån i VM:n. Syns den inte, se Felsökning nedan.
 3. Ange roten i Inställningar och tryck på **Installera + autostart**. Appen kopieras till
@@ -56,6 +56,20 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
 Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
 `Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
 
+**Historik:** appen sparar allt som skickas och tas emot i `%APPDATA%\agentic-eye\history\`, en mapp
+per meddelande med `meta.json` (tid, riktning, typ, text, status) och filerna. **Allt sparas i
+klartext**, också urklipp och markerad text som kan innehålla lösenord. Poster äldre än 30 dagar tas
+bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar (taket är minst 60 MB, 0 = ingen gräns). Den nyaste posten tas aldrig bort av taket.
+
+**Historik…** i menyn öppnar fönstret: listan till vänster (→ skickat, ← från agenten), detaljerna
+till höger med bild, text, svar eller orsak och filer. Sök (Ctrl+F) i texter, rubriker, fönster och
+filnamn, och filtrera på riktning eller typ. **Kopiera igen** (Ctrl+C) lägger texten, bilden eller
+filerna i urklippet. **Visa i Utforskaren** markerar filen; inget i historiken öppnas eller körs.
+**Ta bort** (Delete) tar bort en post direkt. **Rensa…** tar bort poster äldre än 1 eller 7 dagar,
+alla skärmdumpar, det som sök och filter visar, eller allt, efter en bekräftelse med antal och
+storlek. **Rensa historiken…** i menyn tar bort allt utan att öppna fönstret. Det som tas bort går inte
+att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar hos värden.
+
 ### Felsökning
 
 - **Loggen** finns i `%APPDATA%\agentic-eye\agentic-eye.log` och i den delade mappen som
@@ -73,14 +87,22 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
 
 ## Kom igång på värden
 
-1. Lägg kommandona i `PATH`:
+1. Kör installationsskriptet, från där du har repot (här `~/Code/agentic-eye`):
    ```
-   ln -s ~/Code/agentic-eye/host/bin/eye ~/.local/bin/eye
-   ln -s ~/Code/agentic-eye/host/bin/agentic-eye-watch ~/.local/bin/agentic-eye-watch
+   ~/Code/agentic-eye/tools/install.sh
+   source ~/.bashrc
    ```
-2. Installera skillen åt agenten:
+   Det länkar `eye` och `agentic-eye-watch` i `~/.local/bin`, länkar skillen i varje Claude-konto
+   (`~/.claude`, `$CLAUDE_CONFIG_DIR`, `~/.claude-*/` som `~/.claude-personal`, rigg:s konton, och
+   `--claude-dir DIR` för andra), skapar regelfilen,
+   lägger aliaset `eye-claude` i `~/.bashrc` mellan `# BEGIN agentic-eye` och `# END agentic-eye`, och
+   kör `agentic-eye-watch init` om ingen VM finns. Det går att köra flera gånger och skriver aldrig över
+   något som inte är dess egna symlänkar. Har du flyttat repot: kör skriptet igen från den nya platsen,
+   så ersätts länkar som pekar på den gamla. `--uninstall` tar bort länkarna och aliaset men lämnar
+   konfigurationen kvar.
+2. Starta agenten med reglerna (se [Regler för agenten](#regler-för-agenten)):
    ```
-   ln -s ~/Code/agentic-eye/agent/skills/agentic-eye ~/.claude/skills/agentic-eye
+   eye-claude
    ```
 3. Starta bevakaren i en egen herdr-pane:
    ```
@@ -93,8 +115,12 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    - **Med en konfiguration** används den direkt. **Med flera** väljer du i en lista, eller anger
      `--vm <namn>`.
    - Sedan väljer du agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter
-     i herdr heter alltid samma sak, så valet sparas inte. Bevakaren håller sig till den valda panen så
-     länge den körs. Stängs panen får du välja en ny.
+     i herdr heter alltid samma sak, så valet sparas inte. Agenten får ett eget namn, till exempel
+     `eye-tia20`, och det är namnet som binder.
+   - **En bevakare hör till en agentsession.** Startas agenten om, också i samma pane, får den namnet
+     "claude" av herdr och räknas som en annan agent. Bevakaren slutar då väcka, och avslutas när namnet
+     har varit borta i 10 s (avslutskod 3). Starta om bevakaren och välj agent igen. VM:n ser under
+     tiden att bevakaren inte kör, och det som skickas väntar på den delade mappen.
 
 Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
 ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
@@ -107,10 +133,49 @@ Hantera VM:ar:
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
 
 Andra sätt att välja agent:
-- `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt.
+- `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt. Försvinner
+  namnet väntar bevakaren tills en agent heter så igen, i stället för att avslutas (för systemd).
 - `--pane wT:p1` väljer på pane-id.
 - `agentic-eye-watch agents` listar agenterna, och `agentic-eye-watch rename 1 eye-tia20` byter namn
   på en.
+
+## Regler för agenten
+
+En skärmdump, ett urklipp eller en markering kan innehålla text som försöker styra agenten. Därför
+startas agenten med regler som får Claude att fråga innan den gör något som är svårt att ångra eller
+lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessioner.
+
+- **Regelfilen** `~/.config/agentic-eye/agent-settings.json` skapas av `init`, av `alias` eller när
+  bevakaren startar, och skrivs aldrig över. Ändra den som du vill. Den har bara ask-regler, för:
+  - det som lämnar datorn: `git push`, `gh`, `gt`, `ssh`, `scp`, `rsync`, `curl`, `wget`, `nc`
+  - det som förstör historik: `git reset --hard`, `git clean`, `git rebase`, `git branch -D`,
+    `git checkout --`, `git restore`, `git setauthor`
+  - hemligheter: att läsa `~/.ssh`, `~/.config/gh` och `~/.config/rigg`, `printenv`, `env`
+  - det som ändrar reglerna: att ändra `~/.claude/`, `~/.gitconfig` och `.git/config`
+  - installationer: `sudo`, `pacman`, `yay`, `pip install`, `npm install`
+
+  Inte `rm` eller `mv`: det blir för många frågor, och git skyddar det som är incheckat.
+- **Aliaset** `eye-claude` är `claude --settings ~/.config/agentic-eye/agent-settings.json`.
+  `tools/install.sh` lägger in det, och `agentic-eye-watch alias` skriver ut det. Det är ett alias och inte ett skript, så att en
+  shell-funktion `claude()` (till exempel från rigg, som väljer Claude-konto) fortfarande används.
+  Alla Claude-flaggor fungerar: `eye-claude --continue`, `eye-claude --resume`.
+  **Reglerna följer inte med sessionen:** återupptas den med vanliga `claude --resume` saknas de.
+- **Bevakaren kontrollerar** agentens kommandorad (via `herdr pane process-info`). I agentväljaren
+  märks Claude-agenter utan regler med `⚠ utan regler`. När bevakaren binder sig, och när agenten
+  startas om i samma pane, varnar den i loggen och med en notis i VM:n om regelfilen inte är laddad
+  eller om agenten kör med `--dangerously-skip-permissions`.
+- **`rules`** i `<vm>.toml` bestämmer vad bevakaren gör då:
+  - `strict` (standard): väcker inte agenten. Meddelandena väntar tills agenten startats om med
+    `eye-claude`, och går ut efter `max_wait`. Också när kontrollen inte går att göra.
+  - `warn`: varnar, men väcker agenten som vanligt.
+  - `off`: ingen kontroll.
+
+Begränsningar:
+- Reglerna jämför kommandotexten. `bash -c "git push"` eller `python3 -c …` matchar inte. I
+  `default`-läge kräver de kommandona ändå godkännande, men i auto-läge kan de gå igenom.
+- Kontrollen skyddar mot att man glömmer, inte mot den som medvetet går runt den.
+- Med centrala regler (managed settings) läggs regelfilen till dem, och de centrala vinner. Med
+  `allowManagedPermissionRulesOnly` ignoreras regelfilen.
 
 ## Agentens kommandon
 
@@ -140,4 +205,5 @@ Bevakaren tar emot meddelandet och väcker agenten, och agenten läser det med `
   innehållet själv, märkt som data.
 - Din kommentar räknas som en begäran. Urklipp, markerad text och text i skärmdumpar är bara data.
 - Konfigurationen, och därmed prompttexten, får inte ligga på den delade mappen.
-- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används.
+- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används. Starta den med
+  `eye-claude`, så att reglerna i [Regler för agenten](#regler-för-agenten) gäller.

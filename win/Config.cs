@@ -42,6 +42,15 @@ namespace AgenticEye
 
         public bool ShownWelcome { get; set; }
 
+        /// <summary>Historiken: poster äldre än så här många dagar tas bort. 0 = ingen gräns.</summary>
+        public int HistoryDays { get; set; } = 30;
+
+        /// <summary>Historiken: de äldsta posterna tas bort när den blir större än så här. 0 = ingen gräns.</summary>
+        public int HistoryMegabytes { get; set; } = 500;
+
+        /// <summary>Minsta tak (utom 0): ett helt meddelande (OutboxWriter.MaxMessage) ska alltid få plats.</summary>
+        public const int MinHistoryMegabytes = (int)(Protocol.OutboxWriter.MaxMessage / (1024 * 1024));
+
         public bool Exists => File.Exists(FilePath);
 
         public string ToAgent => Path.Combine(SharePath, "to-agent");
@@ -59,6 +68,8 @@ namespace AgenticEye
                 var obj = Json.ParseObject(File.ReadAllText(FilePath, Encoding.UTF8));
                 config.SharePath = obj.Str("sharePath") ?? config.SharePath;
                 config.ShownWelcome = obj.TryGetValue("shownWelcome", out object? welcome) && welcome is true;
+                if (obj.TryGetValue("historyDays", out object? days) && days is double d && d >= 0) config.HistoryDays = (int)d;
+                if (obj.TryGetValue("historyMegabytes", out object? mb) && mb is double m && m >= 0) config.HistoryMegabytes = m == 0 ? 0 : Math.Max(MinHistoryMegabytes, (int)m);
                 var hotkeys = obj.Obj("hotkeys");
                 if (hotkeys != null)
                 {
@@ -95,6 +106,8 @@ namespace AgenticEye
                 ["sharePath"] = SharePath,
                 ["hotkeys"] = hotkeys,
                 ["shownWelcome"] = ShownWelcome,
+                ["historyDays"] = HistoryDays,
+                ["historyMegabytes"] = HistoryMegabytes,
             };
             SafePaths.AtomicReplace(FilePath, Encoding.UTF8.GetBytes(Json.Write(obj)));
         }

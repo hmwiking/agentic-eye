@@ -1,7 +1,8 @@
 """Interaktiv väljare för herdr-agenter, i terminalstil.
 
-Nya agenter i herdr heter alltid samma sak, så valet sparas inte mellan körningar: bevakaren binder
-sig till pane_id under körningen, och namnet är bara en etikett för människan.
+Nya agenter i herdr heter alltid samma sak, så valet sparas inte mellan körningar. Den valda agenten
+får ett eget namn, och bevakaren binder sig till namnet: en ny session i samma pane heter "claude" igen
+och räknas som en annan agent.
 """
 import os
 import shutil
@@ -9,7 +10,7 @@ import sys
 import termios
 import tty
 
-from . import herdr
+from . import herdr, rules
 from .style import BRIGHT, DARK, DIM, MAIN, MID, PALE, AMBER, Paint, use_color
 
 STATUS_COLOR = {"idle": BRIGHT, "done": BRIGHT, "working": MAIN, "blocked": AMBER}
@@ -58,6 +59,7 @@ def render(agents, cursor, paint, title, width=None):
             (_fit(a.title, 22).ljust(22), PALE, False), ("  ", None, False),
             (_fit(_short(a.cwd), 20).ljust(20), DIM, False), ("  ", None, False),
             (a.pane_id, DARK, False),
+            *([("  ⚠ utan regler", AMBER, False)] if a.rules == "missing" else []),
         ]))
     lines.append(cells([("  └─ ", MID, False), ("↑↓/1-9 välj · enter · r byt namn · u uppdatera · q avbryt", DIM, False)]))
     return lines
@@ -104,23 +106,36 @@ def ask_rename(agent, suggestion, agents, paint, out):
         return name
 
 
-def pick(suggestion, title="VÄLJ AGENT", out=None):
+def annotate(agents):
+    """Markerar Claude-agenter som kör utan regelfilen (rules.py)."""
+    for a in agents:
+        if a.agent == "claude":
+            a.rules = rules.check_pane(a.pane_id).state
+    return agents
+
+
+def pick(suggestion, title="VÄLJ AGENT", out=None, check_rules=False):
     """Visar listan och returnerar vald Agent (med uppdaterat namn). Kastar Cancelled."""
     out = out or sys.stderr
     if not sys.stdin.isatty():
         raise Cancelled("ingen terminal: ange --agent <namn> eller --pane <id>")
     out.write("\x1b[?1049h")  # egen skärmyta: ritas om från toppen, och terminalen återställs efteråt
     try:
-        return _pick(suggestion, title, out)
+        return _pick(suggestion, title, out, check_rules)
     finally:
         out.write("\x1b[?1049l")
         out.flush()
 
 
-def _pick(suggestion, title, out):
+def _pick(suggestion, title, out, check_rules=False):
     paint = Paint(use_color(out))
     fd = sys.stdin.fileno()
-    agents = herdr.list_agents()
+
+    def load():
+        found = herdr.list_agents()
+        return annotate(found) if check_rules else found
+
+    agents = load()
     cursor = next((i for i, a in enumerate(agents) if a.focused), 0)
     while True:
         lines = render(agents, cursor, paint, title)
@@ -137,7 +152,7 @@ def _pick(suggestion, title, out):
         if key in ("q", "esc", "\x03", "\x04"):
             raise Cancelled("avbrutet")
         if key == "u":
-            agents = herdr.list_agents()
+            agents = load()
             cursor = min(cursor, max(len(agents) - 1, 0))
         elif key in ("up", "k") and agents:
             cursor = (cursor - 1) % len(agents)

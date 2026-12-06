@@ -27,8 +27,30 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 - [x] **Frågor med knappar**: `eye ask "Fråga" --choice Ja --choice Nej [--free] [--wait]`. VM:n visar
   frågan med knappar eller fritext, och svaret går tillbaka som `.answer` och som ett meddelande med
   `kind: "answer"` som väcker agenten. Protokollet har redan stöd för det.
-- [ ] **Historik** över det som skickats och tagits emot, i appen.
+- [x] **Historik** (#23, #24) över det som skickats och tagits emot, i appen. Allt innehåll sparas,
+  inte bara metadata. Se README, "Kom igång i VM:n".
+  - Lagring: `%APPDATA%\agentic-eye\history\<id>\meta.json` plus filerna, status följer kvittona
+    (också svaren på frågor). Gränser i Inställningar: 30 dagar och 500 MB (minst 60 MB, 0 = ingen
+    gräns), kontrolleras efter varje ny post. Taket tar aldrig den nyaste posten.
+  - Fönster från tray-menyn: egenritad lista och detaljvy, sök och filter, kopiera igen, visa i
+    Utforskaren (öppnar aldrig filen), ta bort, och rensa en del eller allt efter bekräftelse.
+  - Fönstren och exe-filen har ögat som ikon (`tools/make-icon.py`).
+  - Testat i VM:n (Windows 10): lagringen åt båda hållen, listan, detaljvyn och att fönstret uppdateras
+    direkt. Inte testat: hög DPI, rullisterna och rensningen.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
+- [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
+  datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
+  nycklar utan att användaren godkänner det. Gäller bara agentsessionen. Se README, "Regler för agenten".
+  - Regelfilen `~/.config/agentic-eye/agent-settings.json` och aliaset `eye-claude`.
+  - Bevakaren kontrollerar agentens kommandorad, och agentväljaren märker agenter utan regler.
+  - `rules = strict | warn | off` per VM, `strict` som standard.
+  - Bevakaren binder sig till agentens namn: en ny session i samma pane räknas som en annan agent, och
+    bevakaren avslutas (kod 3) när namnet varit borta i 10 s. Med `--agent` väntar den i stället.
+  - Testat på riktigt: frågan före `gh auth status` (också i auto-läge), `strict` och att bevakaren
+    stoppar vid omstart med vanliga `claude --resume`.
+- [x] **Installationsskript** (#19–#21): `tools/install.sh` länkar kommandona och skillen i varje
+  Claude-konto (också `~/.claude-*/` och rigg:s konton), skapar regelfilen, lägger aliaset i
+  `~/.bashrc` och kör `init` om ingen VM finns. `--uninstall` tar bort det igen.
 
 ## Idéer, inte bestämda
 

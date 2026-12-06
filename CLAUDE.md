@@ -11,6 +11,8 @@ Se `README.md` för vad det är, `PROTOCOL.md` för filformatet, `DEVELOPMENT.md
   - `agentic_eye/watcher.py` är `agentic-eye-watch`, bevakaren.
   - `agentic_eye/cli.py` är `eye`, agentens kommando.
   - `agentic_eye/picker.py` är den interaktiva agentväljaren.
+  - `agentic_eye/rules.py` är regelfilen för agentsessionen, aliaset `eye-claude` och kontrollen av
+    agentens kommandorad.
   - `agentic_eye/style.py` ger grön fosfor, bannern och loggraderna.
 - `agent/skills/agentic-eye/`: skillen som talar om för agenten hur meddelanden läses och vad den
   kan lita på.

@@ -24,8 +24,12 @@ namespace AgenticEye
         private Dictionary<string, string> hotkeyProblems = new Dictionary<string, string>();
         private PreviewForm? preview;
         private SettingsForm? settings;
+        private HistoryForm? history;
         private RegionOverlay? overlay;
         private readonly CommandInbox commands;
+
+        /// <summary>Meddelanden som följs bara för historiken: svar på frågor ger inga notiser om kvitton.</summary>
+        private readonly HashSet<string> quiet = new HashSet<string>();
         private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer { Interval = 400 };
 
         public TrayContext()
@@ -34,6 +38,8 @@ namespace AgenticEye
             using (new Control()) { }
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             config = Config.Load();
+            ApplyHistoryLimits();
+            Task.Run(History.Prune);
 
             icons[AgentLink.Offline] = PixelIcon.Create(Theme.Offline);
             icons[AgentLink.NoAgent] = PixelIcon.Create(Theme.Dim);
@@ -52,6 +58,9 @@ namespace AgenticEye
                 menu.Items.Add(new ToolStripMenuItem(Config.ActionLabels[action], null, (_, _) => Run(a)) { Tag = a });
             }
 
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Historik…", null, (_, _) => ShowHistory());
+            menu.Items.Add("Rensa historiken…", null, (_, _) => HistoryForm.CleanAll(null));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Inställningar…", null, (_, _) => ShowSettings());
             menu.Items.Add("Avsluta", null, (_, _) => ExitThread());
@@ -79,7 +88,12 @@ namespace AgenticEye
             poller = new StatusPoller(() => config.SharePath, ui);
             poller.StatusChanged += OnStatus;
             poller.Receipt += OnReceipt;
-            commands = new CommandInbox(() => config.SharePath, ui, ActionRunner.Run);
+            commands = new CommandInbox(() => config.SharePath, ui, RunCommand);
+            ActionRunner.AnswerWritten += id => ui.Post(_ =>
+            {
+                quiet.Add(id);
+                poller.Track(id);
+            }, null);
 
             if (!config.Exists || config.ShareProblem() != null)
             {
@@ -98,6 +112,25 @@ namespace AgenticEye
         }
 
         public void ShowSettingsFromOtherInstance() => ui.Post(_ => ShowSettings(), null);
+
+        private void ApplyHistoryLimits()
+        {
+            History.KeepDays = config.HistoryDays;
+            History.MaxMegabytes = config.HistoryMegabytes;
+        }
+
+        /// <summary>Utför agentens kommando och för in det och utfallet i historiken.</summary>
+        private static string? RunCommand(IncomingCommand command)
+        {
+            History.RecordIncoming(command);
+            var complete = command.Complete;
+            command.Complete = problem =>
+            {
+                History.SetStatus(command.Id, problem == null ? "done" : "failed", problem);
+                complete(problem);
+            };
+            return ActionRunner.Run(command);
+        }
 
         private void TrySave()
         {
@@ -149,6 +182,13 @@ namespace AgenticEye
 
         private void OnReceipt(string id, string state, string? reason)
         {
+            Task.Run(() => History.SetStatus(id, state, reason));
+            if (quiet.Contains(id))
+            {
+                if (state == "read" || state == "failed") quiet.Remove(id);
+                return;
+            }
+
             switch (state)
             {
                 case "sent":
@@ -392,7 +432,12 @@ namespace AgenticEye
             }
 
             // hgfs kan vara långsamt: skriv i bakgrunden så att UI:t inte fryser.
-            Task.Run(() => OutboxWriter.Write(toAgent, message)).ContinueWith(t => ui.Post(_ =>
+            Task.Run(() =>
+            {
+                string id = OutboxWriter.Write(toAgent, message);
+                History.RecordOutgoing(id, message);
+                return id;
+            }).ContinueWith(t => ui.Post(_ =>
             {
                 if (t.IsFaulted)
                 {
@@ -406,6 +451,24 @@ namespace AgenticEye
                 string where = poller.Current.State == AgentLink.Idle ? "" : " Agenten väcks när den blir ledig.";
                 ToastForm.Show("skickat", $"{t.Result}{where}", ToastLevel.Info);
             }, null));
+        }
+
+        private void ShowHistory()
+        {
+            if (history != null)
+            {
+                history.Activate();
+                return;
+            }
+
+            history = new HistoryForm();
+            history.FormClosed += (_, _) =>
+            {
+                history?.Dispose();
+                history = null;
+            };
+            history.Show();
+            history.Activate();
         }
 
         private void ShowSettings()
@@ -448,6 +511,8 @@ namespace AgenticEye
                 if (saved)
                 {
                     config = Config.Load();
+                    ApplyHistoryLimits();
+                    Task.Run(History.Prune);
                     AppLog.ShareRoot = config.ShareProblem() == null ? config.SharePath : null;
                     AppLog.Write($"inställningar sparade, delad mapp: {config.SharePath}");
                     RegisterHotkeys();
