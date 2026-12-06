@@ -1,7 +1,8 @@
 """Interaktiv väljare för herdr-agenter, i terminalstil.
 
-Nya agenter i herdr heter alltid samma sak, så valet sparas inte mellan körningar: bevakaren binder
-sig till pane_id under körningen, och namnet är bara en etikett för människan.
+Nya agenter i herdr heter alltid samma sak, så valet sparas inte mellan körningar. Den valda agenten
+får ett eget namn, och bevakaren binder sig till namnet: en ny session i samma pane heter "claude" igen
+och räknas som en annan agent.
 """
 import os
 import shutil

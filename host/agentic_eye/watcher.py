@@ -26,13 +26,18 @@ from .style import Log, Paint, banner, use_color
 
 
 class Watcher:
-    def __init__(self, config, log, pane_id=None, agent_name=None, interactive=False, dry_run=False):
+    LOST_GRACE = 10  # sekunder agentens namn får saknas innan den räknas som borta (glapp vid omstart)
+
+    def __init__(self, config, log, pane_id=None, agent_name=None, interactive=False, dry_run=False,
+                 exit_when_lost=False):
         self.config = config
         self.log = log
         self.pane_id = pane_id
         self.agent_name = agent_name
         self.interactive = interactive
         self.dry_run = dry_run
+        self.exit_when_lost = exit_when_lost
+        self.lost_since = None
         self.share = config.share
         self.outbox = self.share / p.TO_AGENT
         self.base = p.state_dir(config.vm)
@@ -238,29 +243,48 @@ class Watcher:
                     p.set_receipt(self.share, folder.name, "failed", reason)
 
     def resolve(self, agents):
-        """Hittar agenten vi är bundna till. Sätter self.agent eller loggar varför inte."""
-        if self.pane_id:
-            agent = herdr.find_pane(agents, self.pane_id)
-            if agent:
-                self.forget("agent")
-                self.agent = agent
-                return agent
-            self.say_once("agent", "väntar", f"pane {self.pane_id} finns inte längre", "warn")
-            self.agent = None
-            if not self.agent_name:
-                return None
-        if self.agent_name:
+        """
+        Hittar agenten vi är bundna till. Namnet binder: pane-id är bara var den senast fanns. En ny
+        session i samma pane får namnet "claude" av herdr och räknas då som en annan agent. Sätter
+        self.agent, eller None och lost_since med orsaken i loggen.
+        """
+        reason = None
+        agent = herdr.find_pane(agents, self.pane_id) if self.pane_id else None
+        if agent is None and self.pane_id:
+            reason = f"pane {self.pane_id} finns inte längre"
+        elif agent is not None and self.agent_name and agent.name != self.agent_name:
+            reason = f"{self.pane_id} heter nu {agent.name or '(namnlös)'}, inte {self.agent_name}"
+            agent = None
+        if agent is None and self.agent_name:
             found = herdr.find_named(agents, self.agent_name)
             if len(found) == 1:
-                self.pane_id = found[0].pane_id
-                self.agent = found[0]
-                self.forget("agent")
-                self.log("agent", f"bunden till {self.agent_name} ({self.pane_id})", "ok")
-                return found[0]
-            self.say_once("agent", "väntar",
-                          f"{len(found)} agenter heter '{self.agent_name}', det ska vara exakt en", "warn")
+                agent = found[0]
+                if agent.pane_id != self.pane_id:
+                    self.pane_id = agent.pane_id
+                    self.log("agent", f"bunden till {self.agent_name} ({self.pane_id})", "ok")
+            elif found:
+                reason = f"{len(found)} agenter heter '{self.agent_name}', det ska vara exakt en"
+            else:
+                reason = reason or f"ingen agent heter '{self.agent_name}'"
+        if agent is not None:
+            if self.agent_name is None and agent.name:
+                self.agent_name = agent.name  # --pane: namnet vid första träffen binder sedan
+            if self.lost_since is not None:
+                self.log("agent", f"{agent.label} ({agent.pane_id}) är tillbaka", "ok")
+            self.lost_since = None
+            self.forget("agent")
+            self.agent = agent
+            return agent
+        if self.lost_since is None:
+            self.lost_since = time.time()
+        self.say_once("agent", "väntar", reason or "ingen agent", "warn")
         self.agent = None
         return None
+
+    def lost(self):
+        """True när agenten varit borta i LOST_GRACE s och bevakaren ska avslutas (bara i en terminal)."""
+        return self.exit_when_lost and self.lost_since is not None and \
+            time.time() - self.lost_since >= self.LOST_GRACE
 
     def wake(self):
         pending = self.pending()
@@ -380,12 +404,14 @@ class Watcher:
     def poll(self):
         self.ingest_all()
         self.expire()
+        try:
+            # Varje varv: namnet kan ha bytts (ny session i samma pane), och loggen ska visa rätt namn.
+            self.resolve(herdr.list_agents())
+        except herdr.HerdrError as e:
+            self.say_once("herdr", "väntar", f"herdr: {e}", "warn")
+        else:
+            self.forget("herdr")
         self.wake()
-        if not self.agent:
-            try:
-                self.resolve(herdr.list_agents())
-            except herdr.HerdrError:
-                pass
         self.check_rules()
         self.write_status()
         self.cleanup()
@@ -554,6 +580,7 @@ def main(argv=None):
     interactive = not (args.agent or args.pane)
     pane = args.pane
     agent_label = args.agent or pane
+    agent_name = None
     if interactive and not args.once:
         try:
             chosen = picker.pick(f"eye-{config.vm}", title=f"VÄLJ AGENT FÖR {config.vm.upper()}",
@@ -565,6 +592,7 @@ def main(argv=None):
             print(f"FEL: herdr: {e}", file=sys.stderr)
             return 1
         pane, agent_label = chosen.pane_id, f"{chosen.label} ({chosen.pane_id})"
+        agent_name = chosen.name or None
     elif interactive:
         print("FEL: --once kräver --agent eller --pane", file=sys.stderr)
         return 2
@@ -573,7 +601,8 @@ def main(argv=None):
         print(banner(log.paint, VERSION, [("vm", config.vm), ("delad mapp", config.share),
                                           ("agent", agent_label), ("läge", "torrkörning" if args.dry_run else "live")]),
               file=out)
-    watcher = Watcher(config, log, pane_id=pane, agent_name=args.agent, interactive=interactive, dry_run=args.dry_run)
+    watcher = Watcher(config, log, pane_id=pane, agent_name=args.agent or agent_name, interactive=interactive,
+                      dry_run=args.dry_run, exit_when_lost=interactive and not args.once)
     log("bevakar", f"{watcher.outbox} · poll {config.poll:g} s")
     if config.rules != "off":
         if not args.dry_run and rules.ensure_file():
@@ -582,6 +611,7 @@ def main(argv=None):
         log("regler", f"rules = {config.rules} · {rules.path()}")
 
     stop = {"now": False}
+    code = 0
 
     def handle_signal(*_):
         stop["now"] = True
@@ -592,18 +622,13 @@ def main(argv=None):
             watcher.poll()
             if args.once or stop["now"]:
                 break
-            if interactive and watcher.agent is None and watcher.pane_id and sys.stdin.isatty() and \
-                    watcher.said.get("agent", "").startswith("pane"):
-                try:
-                    chosen = picker.pick(f"eye-{config.vm}", title="AGENTEN FÖRSVANN · VÄLJ EN NY",
-                                         check_rules=config.rules != "off")
-                    watcher.pane_id = chosen.pane_id
-                    watcher.forget("agent")
-                    log("agent", f"bunden till {chosen.label} ({chosen.pane_id})", "ok")
-                except picker.Cancelled:
-                    break
-                except herdr.HerdrError as e:
-                    log("väntar", f"herdr: {e}", "warn")
+            if watcher.lost():
+                # En bevakare hör till en agentsession. Startas agenten om, startas bevakaren om, och då
+                # väljer användaren medvetet igen. VM:n ser att bevakaren inte kör.
+                log("borta", f"{watcher.agent_name or 'agenten'} har varit borta i {watcher.LOST_GRACE} s · "
+                             "starta om bevakaren och välj agent", "error")
+                code = 3
+                break
             time.sleep(config.poll)
     except KeyboardInterrupt:
         pass
@@ -612,7 +637,7 @@ def main(argv=None):
         log("stoppad", "bevakaren avslutades", "warn")
         if lock:
             lock.close()
-    return 0
+    return code
 
 
 if __name__ == "__main__":

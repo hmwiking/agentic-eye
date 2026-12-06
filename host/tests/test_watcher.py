@@ -44,6 +44,8 @@ FAKE_HERDR = textwrap.dedent("""\
     elif args[:2] == ["pane", "process-info"]:
         procs = json.loads((d / "procs.json").read_text()) if (d / "procs.json").exists() else {}
         proc = procs.get(args[3])
+        if proc is None and (d / "default_argv.json").exists():
+            proc = {"pid": 1, "argv": json.loads((d / "default_argv.json").read_text())}
         if proc is None:
             print("pane_not_found"); sys.exit(1)
         print(json.dumps({"result": {"process_info": {"pane_id": args[3], "foreground_processes": [
@@ -79,6 +81,8 @@ class Base(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Agenter i testerna kör med regelfilen om inget annat sägs (rules = strict är standard).
+        (self.bin / "default_argv.json").write_text(json.dumps(["/opt/claude", "--settings", str(rules.path())]))
         self.write_config()
 
     def write_config(self, extra=""):
@@ -211,6 +215,56 @@ class WakeTests(Base):
         w.poll()
         self.assertEqual(len(self.prompts()), 1)
 
+    def test_new_session_in_same_pane_is_another_agent(self):
+        w = self.watcher(pane_id=None, agent_name="eye-tia20", exit_when_lost=True)
+        w.poll()
+        self.assertIsNotNone(w.agent)
+        # Agenten startas om i samma pane: herdr ger den namnet "claude".
+        herdr.rename("w:p1", "claude")
+        self.send()
+        w.poll()
+        self.assertEqual(self.prompts(), [])
+        self.assertIn("heter nu claude, inte eye-tia20", self.output.getvalue())
+        self.assertFalse(w.lost())
+        w.lost_since -= w.LOST_GRACE
+        self.assertTrue(w.lost())
+        # Får den tillbaka namnet väcks den.
+        herdr.rename("w:p1", "eye-tia20")
+        w.poll()
+        self.assertFalse(w.lost())
+        self.assertEqual(len(self.prompts()), 1)
+
+    def test_pane_binding_locks_the_name(self):
+        w = self.watcher()
+        w.poll()
+        self.assertEqual(w.agent_name, "eye-tia20")
+        herdr.rename("w:p1", "claude")
+        self.send()
+        w.poll()
+        self.assertEqual(self.prompts(), [])
+
+    def test_name_moves_to_another_pane(self):
+        self.agents([{"name": "eye-tia20", "pane_id": "w:p1"}, {"name": "x", "pane_id": "w:p2"}])
+        w = self.watcher(pane_id=None, agent_name="eye-tia20")
+        w.poll()
+        herdr.rename("w:p1", "claude")
+        herdr.rename("w:p2", "eye-tia20")
+        self.send()
+        w.poll()
+        self.assertEqual(w.pane_id, "w:p2")
+        self.assertEqual(self.prompts()[0][0], "w:p2")
+
+    def test_watcher_exits_when_chosen_agent_is_gone(self):
+        # Valt i agentväljaren som eye-tia20, men i herdr heter pane:n nu claude (ny session).
+        self.agents([{"name": "claude"}])
+        chosen = herdr.Agent(pane_id="w:p1", agent="claude", name="eye-tia20", status="idle", cwd="/x", title="")
+        self.write_config("poll = 0.01\n")
+        with mock.patch.object(Watcher, "LOST_GRACE", 0), mock.patch.object(picker, "pick", return_value=chosen), \
+                mock.patch("sys.stdout", io.StringIO()) as out:
+            code = watcher_main(["--vm", "tia20", "--no-banner"])
+        self.assertEqual(code, 3)
+        self.assertIn("starta om bevakaren", out.getvalue())
+
     def test_missing_pane_waits(self):
         self.send()
         w = self.watcher(pane_id="w:p9")
@@ -266,7 +320,7 @@ class RulesTests(Base):
         self.assertEqual(problems, ["kör med --dangerously-skip-permissions"])
 
     def test_rules_setting_is_validated(self):
-        self.assertEqual(self.config.rules, "warn")
+        self.assertEqual(self.config.rules, "strict")
         with self.assertRaises(ValueError):
             self.write_config('rules = "maybe"\n')
 
@@ -281,6 +335,7 @@ class RulesTests(Base):
         self.assertEqual(rules.path().read_text(), "{}")
 
     def test_warn_wakes_and_notifies_once_per_process(self):
+        self.write_config('rules = "warn"\n')
         self.procs(["/opt/claude", "--resume"])
         self.send()
         w = self.watcher()
@@ -328,6 +383,7 @@ class RulesTests(Base):
         self.watcher().poll()
         self.assertEqual(self.prompts(), [])
         (self.bin / "procs.json").unlink()
+        (self.bin / "default_argv.json").unlink()
         w = self.watcher()
         w.poll()
         self.assertEqual(self.prompts(), [])

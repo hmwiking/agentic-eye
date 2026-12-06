@@ -24,7 +24,7 @@ share = {share}
 # max_wait = 600
 # receipt_days = 7
 # keep_days = 14
-# rules = "warn"      # warn | strict | off: kontrollen av agentens regler, se README
+# rules = "strict"    # strict | warn | off: kontrollen av agentens regler, se README
 """
 
 

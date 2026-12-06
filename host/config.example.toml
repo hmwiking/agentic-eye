@@ -17,10 +17,10 @@ share = "/mnt/hgfs/Claude/agentic-eye"
 
 # Kontrollen av att agenten kör med regelfilen ~/.config/agentic-eye/agent-settings.json, alltså
 # startades med eye-claude. Se README, "Regler för agenten".
-#   warn    varna i loggen och i VM:n, men väck agenten som vanligt (standard)
-#   strict  väck inte en agent utan regler: meddelandena väntar, och går ut efter max_wait
+#   strict  väck inte en agent utan regler: meddelandena väntar, och går ut efter max_wait (standard)
+#   warn    varna i loggen och i VM:n, men väck agenten som vanligt
 #   off     ingen kontroll
-# rules = "warn"
+# rules = "strict"
 
 # [limits]
 # attachment_bytes = 26214400

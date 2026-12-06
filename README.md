@@ -99,8 +99,12 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    - **Med en konfiguration** används den direkt. **Med flera** väljer du i en lista, eller anger
      `--vm <namn>`.
    - Sedan väljer du agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter
-     i herdr heter alltid samma sak, så valet sparas inte. Bevakaren håller sig till den valda panen så
-     länge den körs. Stängs panen får du välja en ny.
+     i herdr heter alltid samma sak, så valet sparas inte. Agenten får ett eget namn, till exempel
+     `eye-tia20`, och det är namnet som binder.
+   - **En bevakare hör till en agentsession.** Startas agenten om, också i samma pane, får den namnet
+     "claude" av herdr och räknas som en annan agent. Bevakaren slutar då väcka, och avslutas när namnet
+     har varit borta i 10 s (avslutskod 3). Starta om bevakaren och välj agent igen. VM:n ser under
+     tiden att bevakaren inte kör, och det som skickas väntar på den delade mappen.
 
 Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
 ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
@@ -113,7 +117,8 @@ Hantera VM:ar:
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
 
 Andra sätt att välja agent:
-- `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt.
+- `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt. Försvinner
+  namnet väntar bevakaren tills en agent heter så igen, i stället för att avslutas (för systemd).
 - `--pane wT:p1` väljer på pane-id.
 - `agentic-eye-watch agents` listar agenterna, och `agentic-eye-watch rename 1 eye-tia20` byter namn
   på en.
@@ -144,9 +149,9 @@ lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessio
   startas om i samma pane, varnar den i loggen och med en notis i VM:n om regelfilen inte är laddad
   eller om agenten kör med `--dangerously-skip-permissions`.
 - **`rules`** i `<vm>.toml` bestämmer vad bevakaren gör då:
-  - `warn` (standard): varnar, men väcker agenten som vanligt.
-  - `strict`: väcker inte agenten. Meddelandena väntar tills agenten startats om med `eye-claude`,
-    och går ut efter `max_wait`. Också när kontrollen inte går att göra.
+  - `strict` (standard): väcker inte agenten. Meddelandena väntar tills agenten startats om med
+    `eye-claude`, och går ut efter `max_wait`. Också när kontrollen inte går att göra.
+  - `warn`: varnar, men väcker agenten som vanligt.
   - `off`: ingen kontroll.
 
 Begränsningar:

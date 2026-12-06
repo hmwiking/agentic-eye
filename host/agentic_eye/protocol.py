@@ -119,7 +119,7 @@ class Config:
     stale_retry: int = 30
     receipt_days: int = 7
     keep_days: int = 14
-    rules: str = "warn"
+    rules: str = "strict"
     limits: Limits = field(default_factory=Limits)
 
 
