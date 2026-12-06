@@ -19,7 +19,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import VERSION, herdr, picker
+from . import VERSION, herdr, picker, setup
 from . import protocol as p
 from .style import Log, Paint, banner, use_color
 
@@ -359,6 +359,15 @@ class send_lock:
         self.f.close()
 
 
+def share_running(share):
+    """True om en bevakare håller låset för den här delade mappen."""
+    f = share_lock(share)
+    if f is None:
+        return True
+    f.close()
+    return False
+
+
 def share_lock(share):
     key = hashlib.sha256(os.path.realpath(share).encode()).hexdigest()[:16]
     f = open(p.runtime_dir() / f"agentic-eye-{os.getuid()}-{key}.lock", "a")
@@ -411,6 +420,24 @@ def main(argv=None):
     try:
         if argv[:1] == ["agents"]:
             return cmd_agents(out)
+        if argv[:1] == ["vms"]:
+            return setup.list_vms(share_running, out)
+        if argv[:1] in (["edit"], ["remove"]):
+            if len(argv) != 2:
+                print(f"Användning: agentic-eye-watch {argv[0]} <vm>", file=sys.stderr)
+                return 2
+            try:
+                return (setup.edit if argv[0] == "edit" else setup.remove)(argv[1], share_running)
+            except (setup.SetupError, ValueError) as e:
+                print(f"FEL: {e}", file=sys.stderr)
+                return 1
+            except (KeyboardInterrupt, EOFError):
+                print("\n  avbrutet", file=sys.stderr)
+                return 1
+        if argv[:1] == ["init"]:
+            vm = setup.wizard()
+            print(f"  starta bevakaren med: agentic-eye-watch --vm {vm}", file=out)
+            return 0
         if argv[:1] == ["rename"]:
             if len(argv) != 3:
                 print("Användning: agentic-eye-watch rename <pane-id|nr> <namn>", file=sys.stderr)
@@ -420,7 +447,16 @@ def main(argv=None):
         print(f"FEL: herdr: {e}", file=sys.stderr)
         return 1
 
-    parser = argparse.ArgumentParser(prog="agentic-eye-watch", description="Bevakar den delade mappen och väcker agenten.")
+    parser = argparse.ArgumentParser(
+        prog="agentic-eye-watch", description="Bevakar den delade mappen och väcker agenten.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="andra kommandon:\n"
+               "  agentic-eye-watch vms                 lista VM:ar\n"
+               "  agentic-eye-watch init                lägg till en VM\n"
+               "  agentic-eye-watch edit <vm>           byt delad mapp\n"
+               "  agentic-eye-watch remove <vm>         ta bort en VM\n"
+               "  agentic-eye-watch agents              lista herdr-agenter\n"
+               "  agentic-eye-watch rename <nr> <namn>  byt namn på en agent")
     parser.add_argument("--vm", help="VM-namnet, det vill säga ~/.config/agentic-eye/<vm>.toml")
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--agent", help="herdr-namnet på agenten (måste vara unikt)")
@@ -432,9 +468,20 @@ def main(argv=None):
 
     vms = p.list_vms()
     if not args.vm:
-        if len(vms) != 1:
-            parser.error("ange --vm (" + (", ".join(vms) if vms else f"ingen konfiguration i {p.config_dir()}") + ")")
-        args.vm = vms[0]
+        interactive = sys.stdin.isatty() and sys.stdout.isatty()
+        try:
+            if len(vms) == 1:
+                args.vm = vms[0]
+            elif not interactive:
+                parser.error("ange --vm (" + (", ".join(vms) if vms else
+                             f"ingen konfiguration i {p.config_dir()}: kör agentic-eye-watch init") + ")")
+            elif vms:
+                args.vm = setup.choose_vm(vms)
+            else:
+                args.vm = setup.wizard()
+        except (setup.SetupError, KeyboardInterrupt, EOFError):
+            print("\n  avbrutet", file=sys.stderr)
+            return 1
     try:
         config = p.load_config(args.vm)
     except (ValueError, OSError) as e:
