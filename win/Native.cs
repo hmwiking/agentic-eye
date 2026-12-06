@@ -173,20 +173,22 @@ namespace AgenticEye
         private static extern bool CloseHandle(IntPtr handle);
 
         /// <summary>
-        /// True om förgrundsfönstrets process körs som administratör (eller inte går att fråga, vilket
-        /// i praktiken betyder samma sak). Då blockerar Windows vår simulerade Ctrl+C.
+        /// true: förgrundsfönstrets process körs som administratör (då blockerar Windows vår Ctrl+C).
+        /// false: den gör det inte. null: det gick inte att ta reda på. Gissar aldrig.
         /// </summary>
-        public static bool ForegroundIsElevated()
+        public static bool? ForegroundIsElevated()
         {
             GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
             IntPtr process = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid);
-            if (process == IntPtr.Zero) return true;
+            if (process == IntPtr.Zero) return null;
             try
             {
-                if (!OpenProcessToken(process, 0x8 /* TOKEN_QUERY */, out IntPtr token)) return true;
+                if (!OpenProcessToken(process, 0x8 /* TOKEN_QUERY */, out IntPtr token)) return null;
                 try
                 {
-                    return GetTokenInformation(token, 20 /* TokenElevation */, out int elevated, sizeof(int), out _) && elevated != 0;
+                    return GetTokenInformation(token, 20 /* TokenElevation */, out int elevated, sizeof(int), out _)
+                        ? elevated != 0
+                        : (bool?)null;
                 }
                 finally
                 {

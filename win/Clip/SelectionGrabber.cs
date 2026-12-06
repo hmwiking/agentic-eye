@@ -32,27 +32,33 @@ namespace AgenticEye.Clip
                 Thread.Sleep(15);
             }
 
-            // 2. Spara urklippet och sekvensnumret, 3. skicka Ctrl+C.
+            // 2. Spara urklippet och sekvensnumret, 3. skicka Ctrl+C, 4. vänta på att urklippet ändras.
+            // Via RDP kan Ctrl+C ta tid att nå fram: vänta upp till 1,5 s, och försök en gång till.
             var snapshot = ClipboardIo.Snapshot();
             uint before = Native.GetClipboardSequenceNumber();
-            if (Native.SendCtrlC() != 4)
+            bool changed = false;
+            for (int attempt = 1; attempt <= 2 && !changed; attempt++)
             {
-                return new Result { Problem = "Windows tog inte emot tangenttrycken" };
+                if (Native.SendCtrlC() != 4)
+                {
+                    return new Result { Problem = "Windows tog inte emot tangenttrycken" };
+                }
+
+                var timer = Stopwatch.StartNew();
+                while (!(changed = Native.GetClipboardSequenceNumber() != before) && timer.ElapsedMilliseconds < 1500)
+                {
+                    Thread.Sleep(20);
+                    Application.DoEvents();
+                }
+
+                if (!changed) AppLog.Write($"markering: urklippet ändrades inte efter Ctrl+C (försök {attempt})");
             }
 
-            // 4. Vänta på att urklippet ändras (högst 0,8 s), läs och återställ.
-            var timer = Stopwatch.StartNew();
-            while (Native.GetClipboardSequenceNumber() == before && timer.ElapsedMilliseconds < 800)
+            if (!changed)
             {
-                Thread.Sleep(20);
-                Application.DoEvents();
-            }
-
-            if (Native.GetClipboardSequenceNumber() == before)
-            {
-                string problem = Native.ForegroundIsElevated()
+                string problem = Native.ForegroundIsElevated() == true
                     ? "fönstret körs som administratör, så Windows släpper inte igenom Ctrl+C. Kopiera själv och skicka urklippet."
-                    : "inget markerat (eller så kopierar programmet inte med Ctrl+C). Kopiera själv och skicka urklippet.";
+                    : "inget kopierades: antingen var inget markerat, eller så kopierar programmet inte med Ctrl+C. Kopiera själv och skicka urklippet.";
                 return new Result { Problem = problem };
             }
 
