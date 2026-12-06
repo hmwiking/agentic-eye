@@ -78,8 +78,9 @@ Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agente
    ~/Code/agentic-eye/tools/install.sh
    source ~/.bashrc
    ```
-   Det länkar `eye` och `agentic-eye-watch` i `~/.local/bin`, länkar skillen i `~/.claude/skills`
-   (fler Claude-konton: `--claude-dir ~/.claude-jobb`, eller `CLAUDE_CONFIG_DIR`), skapar regelfilen,
+   Det länkar `eye` och `agentic-eye-watch` i `~/.local/bin`, länkar skillen i varje Claude-konto
+   (`~/.claude`, `$CLAUDE_CONFIG_DIR`, `~/.claude-*/` som `~/.claude-personal`, rigg:s konton, och
+   `--claude-dir DIR` för andra), skapar regelfilen,
    lägger aliaset `eye-claude` i `~/.bashrc` mellan `# BEGIN agentic-eye` och `# END agentic-eye`, och
    kör `agentic-eye-watch init` om ingen VM finns. Det går att köra flera gånger och skriver aldrig över
    något som inte är dess egna symlänkar. `--uninstall` tar bort länkarna och aliaset men lämnar

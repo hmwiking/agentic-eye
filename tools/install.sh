@@ -5,7 +5,8 @@
 #
 # Gör:
 #   - symlänkar eye och agentic-eye-watch i ~/.local/bin (eller $XDG_BIN_HOME)
-#   - symlänkar skillen i <claude-dir>/skills för ~/.claude, $CLAUDE_CONFIG_DIR och varje --claude-dir
+#   - symlänkar skillen i <konto>/skills för varje Claude-konto: ~/.claude, $CLAUDE_CONFIG_DIR, ~/.claude-*/
+#     som ser ut som ett konto, rigg:s konton (~/.config/rigg/claude) och varje --claude-dir
 #   - skapar regelfilen ~/.config/agentic-eye/agent-settings.json (skrivs aldrig över)
 #   - lägger aliaset eye-claude i ~/.bashrc, mellan # BEGIN agentic-eye och # END agentic-eye
 #   - kör agentic-eye-watch init om ingen VM finns (i en terminal, inte med --no-init)
@@ -48,6 +49,20 @@ fi
 ok()   { echo "  ${G}✓${R} ${P}$1${R} ${D}${2:-}${R}"; }
 skip() { echo "  ${A}!${R} ${P}$1${R} ${D}${2:-}${R}"; }
 head_() { echo; echo "  ${G}┌─ $1${R}"; }
+
+# Andra Claude-konton: ~/.claude-*/ med settings.json, .credentials.json eller projects/ (t.ex.
+# ~/.claude-personal), och rigg:s konton (~/.config/rigg/claude: "<identitet> <mapp>" per rad).
+for d in "$HOME"/.claude-*/; do
+    d=${d%/}
+    [[ -L $d ]] && continue
+    [[ -e $d/settings.json || -e $d/.credentials.json || -d $d/projects ]] && CLAUDE_DIRS+=("$d")
+done
+RIGG_CLAUDE=${XDG_CONFIG_HOME:-$HOME/.config}/rigg/claude
+if [[ -f $RIGG_CLAUDE ]]; then
+    while read -r _ d _; do
+        [[ -n ${d:-} ]] && CLAUDE_DIRS+=("${d/#\~/$HOME}")
+    done < "$RIGG_CLAUDE"
+fi
 
 # Unika Claude-mappar, i ordning.
 declare -A seen=()
