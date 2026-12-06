@@ -139,7 +139,7 @@ for d in "${dirs[@]}"; do link "$ROOT/agent/skills/agentic-eye" "$d/skills/agent
 # Regelfilen och aliaset. Aliaset (inte ett skript), så att en shell-funktion claude() från t.ex. rigg
 # fortfarande används.
 alias_line=$("$ROOT/host/bin/agentic-eye-watch" alias 2>/dev/null)
-ok "regelfil" "${XDG_CONFIG_HOME:-$HOME/.config}/agentic-eye/agent-settings.json"
+ok "regelfil" "${AGENTIC_EYE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/agentic-eye}/agent-settings.json"
 bashrc_block "$alias_line" "aliaset eye-claude"
 
 case ":$PATH:" in
