@@ -94,7 +94,7 @@ def create(vm, share):
     path.parent.mkdir(parents=True, exist_ok=True)
     p.atomic_write(path, TEMPLATE.format(share=_toml_string(str(share_path))).encode())
     p.load_config(vm)  # samma validering som vid start
-    rules.ensure_file()
+    rules.ensure_file() or rules.add_missing()
     return path
 
 

@@ -23,6 +23,9 @@ Status: v1 fungerar på Windows 11 (Windows 10 är inte testat än).
 | svar på agentens frågor | fråga med knappar och fritext (`eye ask`) |
 
 Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter ger ny rad, Esc avbryter.
+Den ligger alltid överst. Mer kan läggas till innan du skickar: dra filer till fönstret, eller tryck
+`Ctrl+V` för att bifoga det som ligger i urklippet (bild, filer eller TIA-kod; text klistras in i
+kommentaren som vanligt) och `Ctrl+Shift+V` för att bifoga text som `clipboard.txt`.
 
 ## Kom igång i VM:n
 
@@ -44,7 +47,7 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
    | `S` | utsnitt: dra en ruta, Esc eller högerklick avbryter |
    | `W` | aktivt fönster |
    | `F` | hela skärmen |
-   | `K` | urklippet |
+   | `K` | urklippet: TIA-kod, filer, bild eller text (se nedan) |
    | `X` | markerad text (släpp tangenterna direkt) |
    | `N` | meddelande |
 
@@ -56,6 +59,18 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
    - ljusgrön: agenten är ledig
    - blekgrön: agenten arbetar
    - bärnsten: agenten väntar på dig
+
+**TIA Portal:** markera elementen inne i ett LAD/FBD-nätverk, eller steg och övergångar i GRAPH,
+tryck `Ctrl+C` och sedan `Ctrl+Shift+Alt+K`. Agenten får koden som SimaticML-XML
+(`tia-clipboard.xml`), med namn, kopplingar, villkor och kommentarer, inte bara en bild.
+- **Flera nätverk:** en kopia är det som är markerat i ett nätverk. Låt förhandsvisningen vara öppen (den ligger
+  överst) och kopiera nästa nätverk med `Ctrl+C`: det läggs till direkt. Andra
+  kopior (ett taggnamn, text) läggs inte till av sig själva: bifoga dem med `Ctrl+V`. `Ctrl+Shift+Alt+K` igen, eller Enter, skickar allt.
+  Urklippet bevakas bara medan förhandsvisningen med TIA-kod är öppen.
+- Nätverk i GRAPH-blockens för- och efterinstruktioner lägger TIA **krypterade** i urklippet
+  (formatet `…PlcLanguages.Network`). Då kommer en varning: skicka en skärmdump i stället.
+- En kopia i projektträdet innehåller ingen kod, bara en referens.
+- HMI-sidor lägger bara en bild i urklippet (EMF), och den skickas som PNG.
 
 Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
 `Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
@@ -135,6 +150,10 @@ Hantera VM:ar:
 - `agentic-eye-watch edit <vm>` byter delad mapp. Övriga inställningar ändras direkt i filen.
 - `agentic-eye-watch remove <vm>` tar bort konfigurationen, och om du vill de mottagna meddelandena.
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
+- `agentic-eye-watch purge [<vm>] [--older-than 7d] [--dry-run]` tar bort lästa och utgångna
+  meddelanden på värden (`~/.local/state/agentic-eye/<vm>/`). Olästa rörs aldrig. Utan `--older-than`
+  tas alla lästa bort. Bevakaren städar annars själv: efter `keep_days` (14 dagar) och när mappen
+  passerar 1 GB. Historiken i VM:n är något annat och rensas i appens Historik-fönster.
 
 Andra sätt att välja agent:
 - `agentic-eye-watch --vm tia20 --agent eye-tia20` väljer på namn, som måste vara unikt. Försvinner
@@ -157,6 +176,11 @@ lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessio
   - hemligheter: att läsa `~/.ssh`, `~/.config/gh` och `~/.config/rigg`, `printenv`, `env`
   - det som ändrar reglerna: att ändra `~/.claude/`, `~/.gitconfig` och `.git/config`
   - installationer: `sudo`, `pacman`, `yay`, `pip install`, `npm install`
+  - inkorgen: skalkommandon som nämner `.local/state/agentic-eye/` och ändringar där. Det som kommit
+    från VM:n ska läsas med Read, inte köras, kopieras, flyttas eller tas bort.
+
+  Saknas en regel i en äldre regelfil lägger bevakaren, `init` och `alias` till den. Det du själv lagt
+  till ligger kvar.
 
   Inte `rm` eller `mv`: det blir för många frågor, och git skyddar det som är incheckat.
 - **Aliaset** `eye-claude` är `claude --settings ~/.config/agentic-eye/agent-settings.json`.
@@ -178,6 +202,9 @@ Begränsningar:
 - Reglerna jämför kommandotexten. `bash -c "git push"` eller `python3 -c …` matchar inte. I
   `default`-läge kräver de kommandona ändå godkännande, men i auto-läge kan de gå igenom.
 - Kontrollen skyddar mot att man glömmer, inte mot den som medvetet går runt den.
+- Inkorgsregeln fångar sökvägen i kommandot, inte en variabel eller en relativ sökväg efter `cd`.
+  Den är ett lager av flera: bilagor sparas utan exekveringsbit, `eye read` märker skript och körbara
+  filer, skillen förbjuder att köra dem, och VM-appen varnar när de bifogas.
 - Med centrala regler (managed settings) läggs regelfilen till dem, och de centrala vinner. Med
   `allowManagedPermissionRulesOnly` ignoreras regelfilen.
 

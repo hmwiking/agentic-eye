@@ -13,6 +13,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import sys
@@ -489,6 +490,65 @@ def cmd_rename(target, name, out):
     return 0
 
 
+def parse_age(text):
+    """'0', '90s', '30m', '12h', '7d' till sekunder. ValueError om formatet är fel."""
+    match = re.fullmatch(r"(\d+)([smhd]?)", text.strip())
+    if not match:
+        raise ValueError(f"okänd ålder: {text} (till exempel 0, 30m, 12h eller 7d)")
+    return int(match.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[match.group(2)]
+
+
+def cmd_purge(argv, out):
+    """
+    Tar bort lästa och utgångna meddelanden på värden. Olästa (inbox/) rörs aldrig: de ska läsas först.
+    Det här är användarens kommando. Agenten städar inte i inkorgen (se skillen).
+    """
+    parser = argparse.ArgumentParser(prog="agentic-eye-watch purge",
+                                     description="Ta bort lästa och utgångna meddelanden på värden.")
+    parser.add_argument("vm", nargs="?", help="VM-namnet (behövs bara om det finns flera)")
+    parser.add_argument("--older-than", default="0", metavar="ÅLDER",
+                        help="bara meddelanden äldre än så här: 30m, 12h, 7d (standard 0: alla)")
+    parser.add_argument("--dry-run", action="store_true", help="visa bara vad som skulle tas bort")
+    args = parser.parse_args(argv)
+    try:
+        age = parse_age(args.older_than)
+    except ValueError as e:
+        parser.error(str(e))
+    vm = args.vm
+    if vm is None:
+        vms = p.list_vms()
+        if len(vms) != 1:
+            parser.error("ange VM:en (" + (", ".join(vms) if vms else "ingen VM konfigurerad") + ")")
+        vm = vms[0]
+    if not p.VM_RE.fullmatch(vm):
+        parser.error(f"ogiltigt VM-namn: {vm}")
+    base = p.state_dir(vm)
+    removed, size = 0, 0
+    for sub in ("read", "expired", "incoming"):
+        folder = base / sub
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        for entry in sorted(folder.iterdir()):
+            # Halvfärdiga kopior i incoming/ tas alltid bort. Annars bara det som är gammalt nog.
+            if sub != "incoming" and p.age_seconds(entry) < age:
+                continue
+            removed += 1
+            if entry.is_symlink() or not entry.is_dir():
+                size += entry.lstat().st_size
+                if not args.dry_run:
+                    entry.unlink(missing_ok=True)
+            else:
+                size += p.dir_bytes(entry)
+                if not args.dry_run:
+                    shutil.rmtree(entry, ignore_errors=True)
+    verb = "skulle ta bort" if args.dry_run else "tog bort"
+    unread = len(list((base / "inbox").iterdir())) if (base / "inbox").is_dir() else 0
+    print(f"agentic-eye · {vm}: {verb} {removed} meddelanden ({size / 1024:.0f} KB) i {base}", file=out)
+    if unread:
+        print(f"  {unread} olästa i inbox/ rördes inte: läs dem med eye read först", file=out)
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     out = sys.stdout
@@ -498,8 +558,12 @@ def main(argv=None):
         if argv[:1] == ["alias"]:
             if rules.ensure_file():
                 print(f"# skapade {rules.path()}", file=sys.stderr)
+            elif added := rules.add_missing():
+                print(f"# lade till i {rules.path()}: {', '.join(added)}", file=sys.stderr)
             print(rules.alias_line(), file=out)
             return 0
+        if argv[:1] == ["purge"]:
+            return cmd_purge(argv[1:], out)
         if argv[:1] == ["vms"]:
             return setup.list_vms(share_running, out)
         if argv[:1] in (["edit"], ["remove"]):
@@ -535,6 +599,7 @@ def main(argv=None):
                "  agentic-eye-watch init                lägg till en VM\n"
                "  agentic-eye-watch edit <vm>           byt delad mapp\n"
                "  agentic-eye-watch remove <vm>         ta bort en VM\n"
+               "  agentic-eye-watch purge [<vm>] [--older-than 7d]  ta bort lästa meddelanden\n"
                "  agentic-eye-watch agents              lista herdr-agenter\n"
                "  agentic-eye-watch alias               skriv ut aliaset eye-claude\n"
                "  agentic-eye-watch rename <nr> <namn>  byt namn på en agent")
@@ -608,6 +673,11 @@ def main(argv=None):
         if not args.dry_run and rules.ensure_file():
             log("regler", f"skapade {rules.path()}", "ok")
             log("regler", f"lägg till i ~/.bashrc: {rules.alias_line()}", "info")
+        elif not args.dry_run:
+            added = rules.add_missing()
+            if added:
+                log("regler", f"lade till {len(added)} nya regler i {rules.path()}: {', '.join(added)} · "
+                              "gäller agenter som startas efter det här", "ok")
         log("regler", f"rules = {config.rules} · {rules.path()}")
 
     stop = {"now": False}

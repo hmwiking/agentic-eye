@@ -61,7 +61,14 @@ Manifestet får vara högst 256 KB.
 - `kind` är något av `screenshot`, `clipboard`, `selection`, `note`, `files` och `answer`.
 - Text från urklipp och markering blir bilagan `clipboard.txt` (`text/plain`, UTF-8) och hamnar
   **aldrig** i `comment`. Kommentaren är användarens egna ord, och allt annat är data.
+- Kod kopierad i TIA Portal (LAD, FBD, GRAPH …) blir bilagan `tia-clipboard.xml` (`application/xml`):
+  roten `<TiaClipboard copies="…">` med en `<Copy format="…" editor="…">` per kopia (flera när
+  förhandsvisningen samlade) och i den ett `<Fragment root="…">` per SimaticML-fragment.
+  En EMF i urklippet (till exempel från TIA:s HMI-editor) blir `clipboard.png`.
 - `source` och `in_reply_to` kan utelämnas.
+- Skript och körbara filer (efter ändelsen: `RISKY_SUFFIXES` i `protocol.py`, samma lista som
+  `SafePaths.RiskySuffixes` i appen) får skickas. Appen varnar när de bifogas, och `eye read` märker
+  dem. Värden sparar alla bilagor utan exekveringsbit.
 
 ### Värdens flöde
 

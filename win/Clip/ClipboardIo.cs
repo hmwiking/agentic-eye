@@ -1,21 +1,29 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
 namespace AgenticEye.Clip
 {
-    /// <summary>Det som låg i urklippet: text, en bild eller filer (bara en sort åt gången).</summary>
+    /// <summary>Det som låg i urklippet: TIA-kod, text, en bild eller filer (bara en sort åt gången).</summary>
     internal sealed class ClipContent
     {
         public string? Text { get; set; }
         public Image? Image { get; set; }
         public List<string> Files { get; } = new List<string>();
 
-        public bool IsEmpty => Text == null && Image == null && Files.Count == 0;
+        /// <summary>Nätverk eller en GRAPH-sekvens kopierad i TIA Portal (se TiaClipboard).</summary>
+        public TiaContent? Tia { get; set; }
+
+        /// <summary>TIA lade något i urklippet som inte går att läsa, och varför. Visas i stället för "tomt".</summary>
+        public string? TiaProblem { get; set; }
+
+        public bool IsEmpty => Text == null && Image == null && Files.Count == 0 && Tia == null;
     }
 
     /// <summary>
@@ -28,9 +36,17 @@ namespace AgenticEye.Clip
         // Windows urklippshistorik (Win+V) och molnsynk hoppar över innehåll som har det här formatet.
         private const string ExcludeFromHistory = "ExcludeClipboardContentFromMonitorProcessing";
 
+        /// <summary>
+        /// I den här ordningen: TIA-kod, filer, bild (också EMF, som ritas om till en bild), text.
+        /// TIA-koden går före eftersom TIA inte lägger något annat användbart bredvid den.
+        /// </summary>
         public static ClipContent Read()
         {
             var content = new ClipContent();
+            content.Tia = ReadTia(out string? problem);
+            content.TiaProblem = problem;
+            if (content.Tia != null) return content;
+
             Retry(() =>
             {
                 if (Clipboard.ContainsFileDropList())
@@ -41,12 +57,184 @@ namespace AgenticEye.Clip
                 {
                     content.Image = Clipboard.GetImage();
                 }
+                else if (Native.IsClipboardFormatAvailable(Native.CF_ENHMETAFILE))
+                {
+                    content.Image = ReadMetafile();
+                    // Gick inte EMF:en att rita: försök med texten i stället.
+                    if (content.Image == null && Clipboard.ContainsText(TextDataFormat.UnicodeText))
+                    {
+                        content.Text = Clipboard.GetText(TextDataFormat.UnicodeText);
+                    }
+                }
                 else if (Clipboard.ContainsText(TextDataFormat.UnicodeText))
                 {
                     content.Text = Clipboard.GetText(TextDataFormat.UnicodeText);
                 }
             });
+            if (content.IsEmpty && content.TiaProblem == null) AppLog.Write($"urklipp: inget att skicka, formaten var: {FormatNames()}");
             return content;
+        }
+
+        /// <summary>
+        /// TIA-kod i urklippet, eller null. problem är satt när TIA lade något i urklippet som inte gick
+        /// att läsa (till exempel krypterade nätverk), annars null.
+        /// TIA lägger ibland flera format bredvid varandra (till exempel BlockIdentifier och Network):
+        /// det första som ger XML-fragment används.
+        /// </summary>
+        public static TiaContent? ReadTia(out string? problem)
+        {
+            problem = null;
+            var formats = ReadTiaFormats();
+            foreach (var (format, data) in formats)
+            {
+                var tia = TiaClipboard.Parse(format, data);
+                AppLog.Write($"urklipp: {format}, {data.Length} byte → "
+                    + (tia == null ? "inga XML-fragment" : $"{tia.Editor}, {tia.Fragments.Count} fragment"));
+                if (tia != null) return tia;
+            }
+            if (formats.Count > 0)
+            {
+                problem = formats.Exists(f => f.Format.EndsWith(".Network", StringComparison.Ordinal))
+                    ? "TIA krypterade nätverket i urklippet. Det händer bland annat i GRAPH-blockens för- och efterinstruktioner. Vanliga FB och GRAPH-sekvensen går att skicka. Här: skicka en skärmdump."
+                    : "TIA lade inget läsbart i urklippet. Markera elementen i editorn (inte i projektträdet) och kopiera igen, eller skicka en skärmdump.";
+            }
+            return null;
+        }
+
+        /// <summary>Alla format i urklippet, för loggen när inget gick att använda.</summary>
+        private static string FormatNames()
+        {
+            var names = new List<string>();
+            try
+            {
+                WithClipboard(() =>
+                {
+                    uint format = 0;
+                    var name = new StringBuilder(256);
+                    while ((format = Native.EnumClipboardFormats(format)) != 0)
+                    {
+                        name.Clear();
+                        names.Add(Native.GetClipboardFormatName(format, name, name.Capacity) > 0 ? name.ToString() : $"#{format}");
+                    }
+                });
+            }
+            catch (ExternalException e)
+            {
+                return $"(gick inte att läsa: {e.Message})";
+            }
+            return names.Count == 0 ? "(inga)" : string.Join(", ", names);
+        }
+
+        /// <summary>Största bild som en EMF ritas till, per sida: skyddar mot en metafil med orimliga mått.</summary>
+        private const int MaxMetafileSide = 8000;
+
+        /// <summary>
+        /// Alla format som börjar med "Siemens.Simatic.PlcLanguages.", lästa rått via Win32. .NET:s
+        /// GetData ger bara nollor för de här formaten, därför inte Clipboard-klassen.
+        /// </summary>
+        private static List<(string Format, byte[] Data)> ReadTiaFormats()
+        {
+            var found = new List<(string Format, byte[] Data)>();
+            WithClipboard(() =>
+            {
+                uint format = 0;
+                var name = new StringBuilder(256);
+                while ((format = Native.EnumClipboardFormats(format)) != 0)
+                {
+                    name.Clear();
+                    if (Native.GetClipboardFormatName(format, name, name.Capacity) <= 0) continue;
+                    string text = name.ToString();
+                    if (!text.StartsWith(TiaClipboard.FormatPrefix, StringComparison.Ordinal)) continue;
+                    IntPtr handle = Native.GetClipboardData(format);
+                    byte[]? data = GlobalBytes(handle);
+                    if (data == null)
+                    {
+                        AppLog.Write($"urklipp: {text} gick inte att läsa (handtag {handle}, fel {Marshal.GetLastWin32Error()})");
+                        continue;
+                    }
+                    found.Add((text, data));
+                }
+            });
+            return found;
+        }
+
+        private static byte[]? GlobalBytes(IntPtr handle)
+        {
+            if (handle == IntPtr.Zero) return null;
+            IntPtr pointer = Native.GlobalLock(handle);
+            if (pointer == IntPtr.Zero) return null;
+            try
+            {
+                ulong size = Native.GlobalSize(handle).ToUInt64();
+                if (size == 0 || size > Protocol.OutboxWriter.MaxMessage) return null;
+                var data = new byte[size];
+                Marshal.Copy(pointer, data, 0, (int)size);
+                return data;
+            }
+            finally
+            {
+                Native.GlobalUnlock(handle);
+            }
+        }
+
+        /// <summary>
+        /// En EMF i urklippet (TIA:s HMI-editor, Visio, en del Office-kopior) ritad till en bild på vit
+        /// botten. Clipboard.GetImage ser bara bitmappar. Null om den inte går att läsa eller rita.
+        /// </summary>
+        private static Image? ReadMetafile()
+        {
+            byte[]? bits = null;
+            WithClipboard(() =>
+            {
+                IntPtr handle = Native.GetClipboardData(Native.CF_ENHMETAFILE);
+                if (handle == IntPtr.Zero) return;
+                uint size = Native.GetEnhMetaFileBits(handle, 0, null);
+                if (size == 0 || size > Protocol.OutboxWriter.MaxMessage) return;
+                var buffer = new byte[size];
+                if (Native.GetEnhMetaFileBits(handle, size, buffer) == size) bits = buffer;
+            });
+            if (bits == null) return null;
+
+            try
+            {
+                using var stream = new MemoryStream(bits);
+                using var metafile = new Metafile(stream);
+                var header = metafile.GetMetafileHeader();
+                int width = (int)Math.Round(header.Bounds.Width * 96.0 / header.DpiX);
+                int height = (int)Math.Round(header.Bounds.Height * 96.0 / header.DpiY);
+                if (width < 1 || height < 1 || width > MaxMetafileSide || height > MaxMetafileSide) return null;
+                var bitmap = new Bitmap(width, height);
+                using (var g = Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.White);
+                    g.DrawImage(metafile, 0, 0, width, height);
+                }
+                return bitmap;
+            }
+            catch (Exception e) when (e is ArgumentException || e is ExternalException)
+            {
+                AppLog.Write($"urklipp: EMF gick inte att rita ({e.Message})");
+                return null;
+            }
+        }
+
+        /// <summary>Öppnar urklippet via Win32 och stänger det alltid igen. Försöker om det är låst.</summary>
+        private static void WithClipboard(Action action)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                if (Native.OpenClipboard(IntPtr.Zero)) break;
+                if (attempt >= 10) throw new ExternalException("urklippet är låst av ett annat program");
+                Thread.Sleep(50);
+            }
+            try
+            {
+                action();
+            }
+            finally
+            {
+                Native.CloseClipboard();
+            }
         }
 
         /// <summary>
