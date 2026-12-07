@@ -25,7 +25,8 @@ Se `README.md` för vad det är, `PROTOCOL.md` för filformatet, `DEVELOPMENT.md
   Ändringar som rör den gränsen kräver ett test i `host/tests/`.
 - **PROTOCOL.md är kontraktet.** Ändras formatet ska Python-sidan, C#-sidan och dokumentet ändras i
   samma commit.
-- Dokumentation och användartexter skrivs på svenska.
+- Dokumentation och användartexter skrivs på svenska. Undantaget är krönikan och den hemliga boken i
+  Om-rutan (`win/UI/AboutForm.cs`): de är på engelska med flit, för den högtidliga tonen.
 - Utseendet är grön fosfor och terminalkänsla (`style.py`, och `win/Theme.cs` senare). Håll den
   stilen i nya ytor.
 - Tester: `python3 -m unittest discover -s host/tests`. Kör dem före varje commit.

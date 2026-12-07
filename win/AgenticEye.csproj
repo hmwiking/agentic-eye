@@ -60,6 +60,8 @@
     <Compile Include="UI\SettingsForm.cs" />
     <Compile Include="UI\HistoryForm.cs" />
     <Compile Include="UI\AskForm.cs" />
+    <Compile Include="UI\PixelEye.cs" />
+    <Compile Include="UI\AboutForm.cs" />
   </ItemGroup>
 
 </Project>

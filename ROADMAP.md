@@ -37,6 +37,9 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   - Fönstren och exe-filen har ögat som ikon (`tools/make-icon.py`).
   - Testat i VM:n (Windows 10): lagringen åt båda hållen, listan, detaljvyn och att fönstret uppdateras
     direkt. Inte testat: hög DPI, rullisterna och rensningen.
+- [x] **Om-rutan** i tray-menyn: krönikan om Ögat skrivs ut tecken för tecken, och ett pixelöga
+  (`win/UI/PixelEye.cs`) följer musen, blinkar, blir irriterat av klick och läker. Ett påskägg finns
+  också. Inte testat: hög DPI.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
@@ -48,6 +51,12 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
     bevakaren avslutas (kod 3) när namnet varit borta i 10 s. Med `--agent` väntar den i stället.
   - Testat på riktigt: frågan före `gh auth status` (också i auto-läge), `strict` och att bevakaren
     stoppar vid omstart med vanliga `claude --resume`.
+  - [ ] **Testa "always allow" mot ask-reglerna.** "Yes, and don't ask again" sparar en allow-regel
+    i repots `.claude/settings.local.json`, och den ligger kvar mellan sessioner. Enligt dokumentationen
+    prövas deny före ask före allow, så ask-regeln ska ändå vinna. Inte provat. Testa: välj "don't ask
+    again" för `gh auth status` i en `eye-claude`-session, titta i `settings.local.json` och kör samma
+    kommando igen, i samma session och i en ny. Frågar den inte igen: låt bevakaren varna för
+    allow-regler som krockar med ask-listan.
 - [x] **Installationsskript** (#19–#21): `tools/install.sh` länkar kommandona och skillen i varje
   Claude-konto (också `~/.claude-*/` och rigg:s konton), skapar regelfilen, lägger aliaset i
   `~/.bashrc` och kör `init` om ingen VM finns. `--uninstall` tar bort det igen.
