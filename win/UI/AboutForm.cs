@@ -7,7 +7,7 @@ namespace AgenticEye.UI
 {
     /// <summary>
     /// Om agentic-eye: krönikan om Ögat skrivs ut tecken för tecken, och pixelögat till vänster följer
-    /// muspekaren. Klick irriterar det. ↑↑↓↓←→←→BA eller IDDQD slår på gudläget.
+    /// muspekaren. Klick irriterar det. ↑↑↓↓←→←→BA eller HORUS slår på gudläget.
     /// Allt ritas i formens OnPaint, utan barnkontroller, så att tangenterna når formen.
     /// </summary>
     internal sealed class AboutForm : TerminalForm
@@ -48,14 +48,14 @@ namespace AgenticEye.UI
 
         private static readonly (Kind, string)[] GodBook =
         {
-            (Kind.Title, "IDDQD"),
+            (Kind.Title, "THE EYE OF HORUS"),
             (Kind.Blank, ""),
             (Kind.Book, "THE SECRET BOOK"),
-            (Kind.Body, "THOU HAST FOUND THE SECRET BOOK."),
-            (Kind.Body, "The Eye sees thee now. Not through the screen, but through thee. Thou hast pressed the arrows in the sacred order, and the Eye is impressed. Moderately."),
+            (Kind.Body, "THOU HAST SPOKEN THE NAME."),
+            (Kind.Body, "The Eye of Horus opens upon thee, golden and terrible. It sees thee now. Not through the screen, but through thee. Thou hast uttered the old name, or pressed the arrows in the sacred order, and the Eye is impressed. Moderately."),
             (Kind.Body, "God mode activated. Nothing has changed. But now thou knowest."),
             (Kind.Blank, ""),
-            (Kind.Coda, "The same codes shall undo it."),
+            (Kind.Coda, "Speak the name again, and it shall close."),
         };
 
         private static readonly Keys[] Konami =
@@ -63,7 +63,7 @@ namespace AgenticEye.UI
             Keys.Up, Keys.Up, Keys.Down, Keys.Down, Keys.Left, Keys.Right, Keys.Left, Keys.Right, Keys.B, Keys.A,
         };
 
-        private const string Iddqd = "IDDQD";
+        private const string Horus = "HORUS";
         private const int TickMs = 15;
         private const int FaceScale = 4;
 
@@ -431,8 +431,8 @@ namespace AgenticEye.UI
             if (key >= Keys.A && key <= Keys.Z)
             {
                 typed = (typed + (char)key);
-                if (typed.Length > Iddqd.Length) typed = typed.Substring(typed.Length - Iddqd.Length);
-                if (typed == Iddqd)
+                if (typed.Length > Horus.Length) typed = typed.Substring(typed.Length - Horus.Length);
+                if (typed == Horus)
                 {
                     typed = "";
                     ToggleGod();
