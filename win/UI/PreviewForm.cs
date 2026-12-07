@@ -1,12 +1,19 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
+using AgenticEye.Clip;
 using AgenticEye.Protocol;
 
 namespace AgenticEye.UI
 {
     /// <summary>
     /// Visar exakt vad som lämnar VM:n innan det skickas. Enter skickar, Shift+Enter ger ny rad, Esc avbryter.
+    /// Ligger alltid överst, så att man kan dra filer hit och titta i andra fönster medan den är öppen.
+    /// Med TIA-kod samlar den: varje ny TIA-kopia medan fönstret är öppet läggs till (se AddTia).
+    /// Urklippet bevakas bara då, och bara TIA:s format läses. Annat läggs till bara när användaren
+    /// själv klistrar in: Ctrl+V bifogar bild, filer eller TIA-kod (text klistras i kommentaren som
+    /// vanligt), Ctrl+Shift+V bifogar text som fil.
     /// </summary>
     internal sealed class PreviewForm : TerminalForm
     {
@@ -16,13 +23,24 @@ namespace AgenticEye.UI
         private readonly Label meta;
         private readonly string metaBase;
         private readonly Image? image;
+        private readonly TextBox? listing;
+        private readonly List<TiaContent> tiaCopies = new List<TiaContent>();
+        private readonly Timer clipboardDelay = new Timer { Interval = 150 };
+        private const string TiaFile = "tia-clipboard.xml";
+        private const string Hint = "enter skicka · ctrl+v bifoga · esc avbryt";
+        private bool listening;
+
+        /// <summary>Förhandsvisningen samlar TIA-kopior.</summary>
+        public bool CollectsTia => tiaCopies.Count > 0;
 
         public OutgoingMessage Message { get; }
 
-        public PreviewForm(OutgoingMessage message, Image? image, string? text, StatusSnapshot link)
+        public PreviewForm(OutgoingMessage message, Image? image, string? text, StatusSnapshot link, TiaContent? tia = null)
         {
             Message = message;
             this.image = image;
+            if (tia != null) tiaCopies.Add(tia);
+            TopMost = true;
             Heading = message.Kind switch
             {
                 "screenshot" => "SKICKA SKÄRMDUMP TILL AGENTEN",
@@ -72,6 +90,7 @@ namespace AgenticEye.UI
                 box.ForeColor = Theme.Pale;
                 box.Dock = DockStyle.Fill;
                 layout.Controls.Add(box, 0, 0);
+                listing = box;
             }
             else
             {
@@ -102,7 +121,7 @@ namespace AgenticEye.UI
             var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            hint = MakeLabel("enter skicka · shift+enter ny rad · esc avbryt", Theme.Dim, 9f);
+            hint = MakeLabel(tia != null ? "kopiera fler i TIA · " + Hint : Hint, Theme.Dim, 9f);
             status = MakeLabel("", Theme.Dim, 9f);
             footer.Controls.Add(hint, 0, 0);
             footer.Controls.Add(status, 1, 0);
@@ -126,6 +145,168 @@ namespace AgenticEye.UI
                 Activate();
                 comment.Focus();
             };
+            clipboardDelay.Tick += (_, _) =>
+            {
+                clipboardDelay.Stop();
+                CollectFromClipboard();
+            };
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (CollectsTia) Listen();
+        }
+
+        /// <summary>Bevaka urklippet efter fler TIA-kopior. Bara när förhandsvisningen har TIA-kod.</summary>
+        private void Listen()
+        {
+            if (listening || !IsHandleCreated) return;
+            listening = Native.AddClipboardFormatListener(Handle);
+            if (!listening)
+            {
+                AppLog.Write($"förhandsvisning: kan inte bevaka urklippet (fel {System.Runtime.InteropServices.Marshal.GetLastWin32Error()})");
+            }
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            if (listening) Native.RemoveClipboardFormatListener(Handle);
+            listening = false;
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            // TIA renderar sina format först när någon frågar: vänta en stund innan urklippet läses.
+            if (m.Msg == Native.WM_CLIPBOARDUPDATE && listening)
+            {
+                clipboardDelay.Stop();
+                clipboardDelay.Start();
+            }
+            base.WndProc(ref m);
+        }
+
+        private void CollectFromClipboard()
+        {
+            TiaContent? tia;
+            string? problem;
+            try
+            {
+                tia = ClipboardIo.ReadTia(out problem);
+            }
+            catch (Exception e)
+            {
+                AppLog.Error("förhandsvisning: urklippet", e);
+                return;
+            }
+            if (tia == null)
+            {
+                // Annat än TIA-kod (ett taggnamn, en text) påverkar inte samlingen.
+                if (problem != null) Flash("✗ krypterat nätverk, inte tillagt: skicka en skärmdump", Theme.Amber);
+                return;
+            }
+            AddTia(tia);
+        }
+
+        /// <summary>Lägger till en TIA-kopia, om den inte redan finns med, och bygger om bilagan.</summary>
+        public void AddTia(TiaContent tia)
+        {
+            if (tiaCopies.Exists(c => c.Key == tia.Key))
+            {
+                Flash("redan med", Theme.Dim);
+                return;
+            }
+            tiaCopies.Add(tia);
+            Listen();
+            var (xml, summary) = TiaClipboard.Build(tiaCopies);
+            Message.Attachments.RemoveAll(a => a.Name == TiaFile);
+            Message.Attachments.Add(new Attachment(TiaFile, "application/xml", System.Text.Encoding.UTF8.GetBytes(xml)));
+            if (listing != null) listing.Text = summary.Replace("\n", "\r\n");
+            string? tooBig = OutboxWriter.Problem(Message);
+            Flash(tooBig ?? $"+ tillagt · {tiaCopies.Count} kopior", tooBig == null ? Theme.Bright : Theme.Amber);
+            UpdateMeta();
+            AppLog.Write($"förhandsvisning: TIA-kopia {tiaCopies.Count} tillagd ({tia.Editor}, {tia.Fragments.Count} fragment)");
+        }
+
+        private void Flash(string text, Color color)
+        {
+            hint.Text = text + " · " + Hint;
+            hint.ForeColor = color;
+        }
+
+        /// <summary>
+        /// Ctrl+V: bifogar det som ligger i urklippet. Ger false för text utan Shift, som då klistras in
+        /// i kommentaren som vanligt (det är användarens egna ord).
+        /// </summary>
+        private bool PasteAttachment(bool textAsFile)
+        {
+            ClipContent content;
+            try
+            {
+                content = ClipboardIo.Read();
+            }
+            catch (Exception e)
+            {
+                Flash($"✗ {e.Message}", Theme.Amber);
+                return true;
+            }
+
+            if (content.Tia != null)
+            {
+                AddTia(content.Tia);
+                return true;
+            }
+            if (content.TiaProblem != null)
+            {
+                Flash("✗ krypterat nätverk, inte tillagt: skicka en skärmdump", Theme.Amber);
+                return true;
+            }
+
+            var taken = Message.Attachments.ConvertAll(a => a.Name);
+            string added;
+            if (content.Files.Count > 0)
+            {
+                string listingText = TrayContext.AttachFiles(Message, content.Files);
+                TrayContext.WarnAboutFiles(listingText);
+                added = $"{content.Files.Count} fil{(content.Files.Count == 1 ? "" : "er")}";
+            }
+            else if (content.Image != null)
+            {
+                string name = SafePaths.SanitizeName("clipboard.png", taken);
+                Message.Attachments.Add(new Attachment(name, "image/png", AgenticEye.Capture.ScreenCapture.ToPng(content.Image)));
+                added = $"{name} ({content.Image.Width}×{content.Image.Height})";
+                content.Image.Dispose();
+            }
+            else if (content.Text != null && textAsFile)
+            {
+                string name = SafePaths.SanitizeName("clipboard.txt", taken);
+                Message.Attachments.Add(new Attachment(name, "text/plain", System.Text.Encoding.UTF8.GetBytes(content.Text)));
+                added = $"{name} ({content.Text.Length} tecken)";
+            }
+            else if (content.Text != null)
+            {
+                return false;
+            }
+            else
+            {
+                Flash("urklippet är tomt", Theme.Dim);
+                return true;
+            }
+
+            string? problem = OutboxWriter.Problem(Message);
+            Flash(problem ?? $"+ {added}", problem == null ? Theme.Bright : Theme.Amber);
+            UpdateMeta();
+            AppLog.Write($"förhandsvisning: bifogade {added} med Ctrl+V");
+            return true;
+        }
+
+        /// <summary>Skickar som om Enter tryckts (snabbkommandot för urklippet igen när fönstret samlar).</summary>
+        public void Submit()
+        {
+            Message.Comment = comment.Text.Trim();
+            DialogResult = DialogResult.OK;
+            Close();
         }
 
         private static System.Collections.Generic.IEnumerable<Control> AllControls(Control root)
@@ -150,9 +331,9 @@ namespace AgenticEye.UI
                 string listing = TrayContext.AttachFiles(Message, files);
                 AppLog.Write($"bifogade {files.Length} filer via dra och släpp");
                 string? problem = OutboxWriter.Problem(Message);
-                hint.Text = problem ?? "enter skicka · shift+enter ny rad · esc avbryt";
+                hint.Text = problem ?? Hint;
                 hint.ForeColor = problem == null ? Theme.Dim : Theme.Amber;
-                if (listing.Contains("✗")) ToastForm.Show("bifoga", listing, ToastLevel.Warn);
+                TrayContext.WarnAboutFiles(listing);
                 UpdateMeta();
             }
             catch (Exception ex)
@@ -208,6 +389,17 @@ namespace AgenticEye.UI
                 return true;
             }
 
+            if (keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert))
+            {
+                if (PasteAttachment(textAsFile: false)) return true;
+            }
+
+            if (keyData == (Keys.Control | Keys.Shift | Keys.V))
+            {
+                PasteAttachment(textAsFile: true);
+                return true;
+            }
+
             if (keyData == (Keys.Shift | Keys.Enter))
             {
                 comment.SelectedText = Environment.NewLine;
@@ -219,7 +411,11 @@ namespace AgenticEye.UI
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) image?.Dispose();
+            if (disposing)
+            {
+                image?.Dispose();
+                clipboardDelay.Dispose();
+            }
             base.Dispose(disposing);
         }
     }

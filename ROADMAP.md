@@ -44,6 +44,23 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   med knappar för meddelande, skärmdump, inställningar, historik och om. Krysset döljer, Avsluta i
   tray-menyn stänger. Visas vid manuell start men inte vid autostart (`--tray`), och äldre
   installationer får flaggan vid start. Inte testat i VM:n ännu.
+- [x] **TIA-kod från urklippet**: `Ctrl+Shift+Alt+K` (och markering) känner igen TIA:s format
+  `Siemens.Simatic.PlcLanguages.*` och skickar SimaticML-fragmenten som `tia-clipboard.xml`. Paketet
+  (BinaryFormatter) deserialiseras aldrig: längdprefixade XML-strängar plockas ut ur byten. Provat på
+  dumpar av LAD och GRAPH. Nätverk i GRAPH-blockens för- och efterinstruktioner (`…PlcLanguages.Network`) är
+  krypterade och ger en varning. Flera nätverk samlas medan förhandsvisningen är öppen (en kopia per nätverk).
+  **Openness hålls utanför verktyget med flit:** beroendet av TIA-versionen (Siemens.Engineering.dll
+  per version, behörighetsgrupp, godkännande) hör inte hemma här. EMF i urklippet ritas om till PNG (HMI-sidor, Visio).
+  Provat i appen i VM:n med LAD-element och flera kopior. Inte provat: FBD, HMI-EMF i appen.
+- [x] **Ctrl+V i förhandsvisningen** bifogar bild, filer eller TIA-kod ur urklippet. Text klistras i
+  kommentaren som vanligt, `Ctrl+Shift+V` bifogar den som `clipboard.txt`.
+- [x] **Skript och körbara filer**: appen varnar när de bifogas, `eye read` märker dem, skillen
+  förbjuder att köra dem och att ändra i inkorgen, och regelfilen har ask-regler för inkorgen
+  (`Bash(*.local/state/agentic-eye/*)`, `Edit(~/.local/state/agentic-eye/**)`). Befintliga
+  regelfiler får nya regler tillagda. Provat med `claude -p --settings`: `ls`, `cat` och `cp` mot
+  inkorgen kräver godkännande med `~/`, `/home/…/` och `$HOME/`, och samma kommando mot en annan mapp
+  går igenom.
+- [x] **`agentic-eye-watch purge`**: tar bort lästa och utgångna meddelanden på värden, aldrig olästa.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
