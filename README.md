@@ -28,9 +28,13 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
 
 1. `tools/deploy.sh --out ~/Windows/agentic-eye-app` bygger exe-filen och lägger den i mappen som
    `agentic-eye-<version>-<sha>.exe`, med ett nytt namn för varje bygge.
-2. Starta den därifrån i VM:n. Syns den inte, se Felsökning nedan.
+2. Starta den därifrån i VM:n. Huvudfönstret öppnas: ögat, som följer musen och har statusens
+   färg, och knappar för meddelande, skärmdump (utsnitt), inställningar, historik och om. Krysset
+   döljer bara fönstret, appen lever kvar i systemfältet. Ett klick på ikonen, eller **Visa ögat** i
+   tray-menyn, tar fram det igen, och **Avsluta** stänger appen. Syns den inte, se Felsökning nedan.
 3. Ange roten i Inställningar och tryck på **Installera + autostart**. Appen kopieras till
-   `%LOCALAPPDATA%\Programs\agentic-eye` och startar därifrån vid inloggning. Roten är till exempel:
+   `%LOCALAPPDATA%\Programs\agentic-eye` och startar därifrån vid inloggning, direkt till systemfältet
+   (med `--tray`, utan huvudfönstret). Roten är till exempel:
    - `C:\Users\docker\Desktop\Shared\agentic-eye` för dockur/windows (Samba).
    - `Z:\agentic-eye` för VMware med hgfs.
 4. Snabbkommandon (`Ctrl+Shift+Alt` +):
@@ -42,11 +46,11 @@ Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter g
    | `F` | hela skärmen |
    | `K` | urklippet |
    | `X` | markerad text (släpp tangenterna direkt) |
-   | `N` | meddelande, eller vänsterklick på ikonen |
+   | `N` | meddelande |
 
    Varför inte `M`: FreeRDP använder Ctrl+Alt+M och släpper aldrig igenom den. Win-tangenten och
    Ctrl+Alt utan Shift (AltGr på svenskt tangentbord) går inte heller att välja.
-5. Ikonens färg visar status:
+5. Ikonens färg, och ögats i huvudfönstret, visar status:
    - grå: ingen kontakt med värden
    - mörkgrön: ingen agent vald
    - ljusgrön: agenten är ledig
