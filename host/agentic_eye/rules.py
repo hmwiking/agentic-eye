@@ -30,6 +30,11 @@ ASK = [
     "Edit(~/.claude/**)", "Edit(~/.gitconfig)", "Edit(**/.git/config)",
     # installationer
     "Bash(sudo *)", "Bash(pacman *)", "Bash(yay *)", "Bash(pip install *)", "Bash(npm install *)",
+    # inkorgen: det som kommit från VM:n läses med Read, aldrig körs, kopieras, flyttas eller tas bort.
+    # Fångar kommandon som nämner sökvägen (~/, /home/…, $HOME). Inte en säkerhetsgräns: en omskrivning
+    # (en variabel, en relativ sökväg efter cd) tar sig runt den. Skillen och att filerna saknar
+    # exekveringsbit är de andra lagren.
+    "Bash(*.local/state/agentic-eye/*)", "Edit(~/.local/state/agentic-eye/**)",
 ]
 
 # Flaggor som tar bort frågorna helt, oavsett regelfil.
@@ -52,6 +57,30 @@ def _tilde(target):
 
 def template():
     return json.dumps({"permissions": {"ask": ASK}}, indent=2, ensure_ascii=False) + "\n"
+
+
+def add_missing():
+    """
+    Lägger till regler från ASK som saknas i en befintlig regelfil (nya versioner har fler). Tar aldrig
+    bort något användaren lagt till. Returnerar reglerna som lades till, tom lista om inget behövdes
+    eller filen inte gick att läsa (då lämnas den orörd).
+    """
+    target = path()
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    permissions = data.setdefault("permissions", {})
+    ask = permissions.setdefault("ask", []) if isinstance(permissions, dict) else None
+    if not isinstance(ask, list):
+        return []
+    added = [rule for rule in ASK if rule not in ask]
+    if added:
+        ask.extend(added)
+        p.atomic_write(target, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode(), overwrite=True)
+    return added
 
 
 def ensure_file():

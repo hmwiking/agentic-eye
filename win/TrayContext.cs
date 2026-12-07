@@ -276,6 +276,14 @@ namespace AgenticEye
 
         private void Run(string action)
         {
+            if (preview != null && preview.CollectsTia && (action == "clipboard" || action == "selection"))
+            {
+                // Samlar förhandsvisningen TIA-kod skickar samma snabbkommando allt som samlats.
+                AppLog.Write($"{action}: skickar de samlade TIA-kopiorna");
+                preview.Submit();
+                return;
+            }
+
             if (preview != null)
             {
                 AppLog.Write($"{action}: ignorerat, en förhandsvisning är redan öppen");
@@ -303,7 +311,7 @@ namespace AgenticEye
                         CaptureRegion();
                         break;
                     case "clipboard":
-                        SendContent("clipboard", ClipboardIo.Read(), "urklippet är tomt (eller innehåller något annat än text, bild eller filer)");
+                        SendContent("clipboard", ClipboardIo.Read(), "urklippet är tomt (eller innehåller något annat än TIA-kod, text, bild eller filer)");
                         break;
                     case "selection":
                         var grabbed = SelectionGrabber.Grab();
@@ -385,6 +393,12 @@ namespace AgenticEye
         /// <summary>Urklipp eller markering: text blir clipboard.txt, en bild clipboard.png, filer bifogas.</summary>
         private void SendContent(string kind, ClipContent content, string emptyMessage)
         {
+            if (content.IsEmpty && content.TiaProblem != null)
+            {
+                ToastForm.Show("TIA Portal", content.TiaProblem, ToastLevel.Warn);
+                return;
+            }
+
             if (content.IsEmpty)
             {
                 ToastForm.Show(Config.ActionLabels[kind], emptyMessage, ToastLevel.Warn);
@@ -394,7 +408,12 @@ namespace AgenticEye
             var (title, process) = Native.ForegroundInfo();
             var message = new OutgoingMessage { Kind = kind, WindowTitle = title, Process = process };
             string? listing = null;
-            if (content.Text != null)
+            if (content.Tia != null)
+            {
+                message.Attachments.Add(new Attachment("tia-clipboard.xml", "application/xml", System.Text.Encoding.UTF8.GetBytes(content.Tia.Xml)));
+                listing = content.Tia.Summary;
+            }
+            else if (content.Text != null)
             {
                 message.Attachments.Add(new Attachment("clipboard.txt", "text/plain", System.Text.Encoding.UTF8.GetBytes(content.Text)));
                 listing = content.Text;
@@ -406,9 +425,23 @@ namespace AgenticEye
             else
             {
                 listing = AttachFiles(message, content.Files);
+                WarnAboutFiles(listing);
             }
 
-            Preview(message, content.Image, listing);
+            Preview(message, content.Image, listing, content.Tia);
+        }
+
+        /// <summary>
+        /// En notis när något inte kunde bifogas (✗) eller är ett skript eller en körbar fil (⚠). Det
+        /// senare stoppas inte: det kan finnas skäl att skicka det, men det ska inte ske av misstag.
+        /// </summary>
+        public static void WarnAboutFiles(string listing)
+        {
+            if (!listing.Contains("✗") && !listing.Contains("⚠")) return;
+            string note = listing.Contains("⚠")
+                ? "\n⚠ skript och körbara filer skickas som data: agenten kör dem inte, men kontrollera att du menade att skicka dem"
+                : "";
+            ToastForm.Show("bifoga", listing + note, ToastLevel.Warn);
         }
 
         /// <summary>Bifogar vanliga filer (inte mappar) och returnerar en lista att visa i förhandsvisningen.</summary>
@@ -434,7 +467,9 @@ namespace AgenticEye
 
                 string name = SafePaths.SanitizeName(info.Name, taken);
                 message.Attachments.Add(new Attachment(name, MimeType(info.Extension), System.IO.File.ReadAllBytes(file)));
-                lines.Add($"  ✓ {name}  ({info.Length / 1024.0:0.#} KB)  ← {file}");
+                bool risky = SafePaths.IsRisky(name);
+                lines.Add($"  {(risky ? "⚠" : "✓")} {name}  ({info.Length / 1024.0:0.#} KB)  ← {file}"
+                    + (risky ? "  (skript eller körbar fil)" : ""));
             }
 
             return "BIFOGADE FILER\n" + string.Join("\n", lines);
@@ -470,7 +505,7 @@ namespace AgenticEye
                 && cls != "TopLevelWindowForOverflowXamlIsland" && cls != "Progman" && cls != "WorkerW";
         }
 
-        private void Preview(OutgoingMessage message, Image? image, string? text)
+        private void Preview(OutgoingMessage message, Image? image, string? text, TiaContent? tia = null)
         {
             string? problem = OutboxWriter.Problem(message);
             if (problem != null)
@@ -480,7 +515,7 @@ namespace AgenticEye
                 return;
             }
 
-            preview = new PreviewForm(message, image, text, poller.Current);
+            preview = new PreviewForm(message, image, text, poller.Current, tia);
             preview.FormClosed += (_, _) =>
             {
                 var form = preview;

@@ -5,6 +5,7 @@ får ett eget namn, och bevakaren binder sig till namnet: en ny session i samma 
 och räknas som en annan agent.
 """
 import os
+import select
 import shutil
 import sys
 import termios
@@ -61,16 +62,29 @@ def render(agents, cursor, paint, title, width=None):
             (a.pane_id, DARK, False),
             *([("  ⚠ utan regler", AMBER, False)] if a.rules == "missing" else []),
         ]))
-    lines.append(cells([("  └─ ", MID, False), ("↑↓/1-9 välj · enter · r byt namn · u uppdatera · q avbryt", DIM, False)]))
+    lines.append(cells([("  └─ ", MID, False), ("↑↓/jk/1-9 välj · enter · r byt namn · u uppdatera · q avbryt", DIM, False)]))
     return lines
 
 
+ARROWS = {b"[A": "up", b"[B": "down", b"OA": "up", b"OB": "down"}
+
+
 def _read_key(fd):
+    """
+    En tangent. Pilarna kommer som ESC [ A eller, i "application cursor mode" (som ett annat program i
+    samma pane kan ha lämnat påslaget), ESC O A. Sekvensen kan komma i flera delar, så resten väntas in
+    en kort stund. Ett ensamt ESC är esc.
+    """
     ch = os.read(fd, 1)
-    if ch == b"\x1b":
-        seq = os.read(fd, 2)
-        return {b"[A": "up", b"[B": "down"}.get(seq, "esc")
-    return ch.decode("utf-8", "replace")
+    if ch != b"\x1b":
+        return {"k": "up", "j": "down"}.get(ch.decode("utf-8", "replace"), ch.decode("utf-8", "replace"))
+    seq = b""
+    while len(seq) < 2 and select.select([fd], [], [], 0.05)[0]:
+        more = os.read(fd, 1)
+        if not more:  # filslut: inget mer kommer
+            break
+        seq += more
+    return ARROWS.get(seq, "esc")
 
 
 def _ask_line(prompt, default):

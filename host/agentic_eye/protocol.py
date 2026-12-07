@@ -27,6 +27,11 @@ RECEIPTS = ("queued", "sent", "read", "failed")
 MAX_MANIFEST = 256 * 1024
 MAX_COMMENT = 16 * 1024
 TEXT_TYPES = ("text/plain",)
+# Skript och körbara filer: bilagor med de här ändelserna märks i eye read, och VM-appen varnar när de
+# bifogas (win/SafePaths.cs, RiskySuffixes). Samma lista på båda sidor.
+RISKY_SUFFIXES = (".exe", ".dll", ".msi", ".scr", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".js",
+                  ".jse", ".wsf", ".hta", ".lnk", ".jar", ".sh", ".bash", ".zsh", ".fish", ".py", ".pl", ".rb",
+                  ".php", ".appimage", ".deb", ".rpm", ".run", ".bin", ".elf", ".so", ".desktop")
 
 TO_AGENT = "to-agent"
 TO_USER = "to-user"
@@ -188,6 +193,11 @@ def check_config_location(config):
 
 def state_dir(vm):
     return state_root() / vm
+
+
+def risky_name(name):
+    """Ett skript eller en körbar fil, bedömt efter filnamnets ändelse (innehållet läses inte)."""
+    return str(name).lower().endswith(RISKY_SUFFIXES)
 
 
 # ---------------------------------------------------------------- Filer

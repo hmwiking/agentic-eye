@@ -9,6 +9,20 @@ namespace AgenticEye
     /// <summary>Samma regler som host/agentic_eye/protocol.py: ID, filnamn och säker skrivning.</summary>
     internal static class SafePaths
     {
+        /// <summary>
+        /// Skript och körbara filer. De får skickas, men förhandsvisningen varnar, och eye read på värden
+        /// märker dem. Samma lista som RISKY_SUFFIXES i host/agentic_eye/protocol.py.
+        /// </summary>
+        public static readonly string[] RiskySuffixes =
+        {
+            ".exe", ".dll", ".msi", ".scr", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".js",
+            ".jse", ".wsf", ".hta", ".lnk", ".jar", ".sh", ".bash", ".zsh", ".fish", ".py", ".pl", ".rb",
+            ".php", ".appimage", ".deb", ".rpm", ".run", ".bin", ".elf", ".so", ".desktop",
+        };
+
+        public static bool IsRisky(string name) =>
+            System.Array.Exists(RiskySuffixes, s => name.EndsWith(s, System.StringComparison.OrdinalIgnoreCase));
+
         private static readonly Regex IdRe = new Regex(@"^\d{8}T\d{6}Z-[a-z0-9]{6}$", RegexOptions.CultureInvariant);
         private static readonly Regex NameRe = new Regex(@"^[A-Za-z0-9][A-Za-z0-9._ ()-]{0,99}$", RegexOptions.CultureInvariant);
         private static readonly Regex Reserved = new Regex(@"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$",
