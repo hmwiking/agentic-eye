@@ -34,10 +34,30 @@ namespace AgenticEye
             File.Move(tmp, ExePath);
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                key!.SetValue("agentic-eye", $"\"{ExePath}\"");
+                key!.SetValue("agentic-eye", AutostartCommand);
             }
 
             Process.Start(new ProcessStartInfo(ExePath, $"--wait-pid {Process.GetCurrentProcess().Id}") { UseShellExecute = false });
+        }
+
+        /// <summary>Autostarten går direkt till systemfältet: huvudfönstret visas bara när man startar själv.</summary>
+        public const string TrayFlag = "--tray";
+
+        private static string AutostartCommand => $"\"{ExePath}\" {TrayFlag}";
+
+        /// <summary>
+        /// Installationer från före --tray har autostart utan flaggan och skulle öppna huvudfönstret vid
+        /// varje inloggning. Den installerade kopian rättar sin egen rad vid start.
+        /// </summary>
+        public static void UpdateAutostart()
+        {
+            if (!IsInstalledCopy) return;
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key?.GetValue("agentic-eye") is string current && current != AutostartCommand)
+            {
+                key.SetValue("agentic-eye", AutostartCommand);
+                AppLog.Write($"autostart uppdaterad: {AutostartCommand}");
+            }
         }
 
         public static bool AutostartEnabled

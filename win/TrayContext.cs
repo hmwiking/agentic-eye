@@ -24,6 +24,11 @@ namespace AgenticEye
         private Dictionary<string, string> hotkeyProblems = new Dictionary<string, string>();
         private PreviewForm? preview;
         private AboutForm? about;
+        private readonly MainForm main;
+        /// <summary>Huvudfönstret doldes för en skärmdump och tas fram igen när den är klar.</summary>
+        private bool restoreMain;
+        /// <summary>Notisen om att appen lever kvar visas första gången fönstret döljs, en gång per start.</summary>
+        private bool shownHideHint;
         private SettingsForm? settings;
         private HistoryForm? history;
         private RegionOverlay? overlay;
@@ -33,7 +38,7 @@ namespace AgenticEye
         private readonly HashSet<string> quiet = new HashSet<string>();
         private readonly System.Windows.Forms.Timer foregroundTimer = new System.Windows.Forms.Timer { Interval = 400 };
 
-        public TrayContext()
+        public TrayContext(bool startHidden)
         {
             // En dold kontroll ger UI-tråden en SynchronizationContext innan Application.Run.
             using (new Control()) { }
@@ -42,14 +47,15 @@ namespace AgenticEye
             ApplyHistoryLimits();
             Task.Run(History.Prune);
 
-            icons[AgentLink.Offline] = PixelIcon.Create(Theme.Offline);
-            icons[AgentLink.NoAgent] = PixelIcon.Create(Theme.Dim);
-            icons[AgentLink.Idle] = PixelIcon.Create(Theme.Bright);
-            icons[AgentLink.Working] = PixelIcon.Create(Theme.Pale);
-            icons[AgentLink.Blocked] = PixelIcon.Create(Theme.Amber);
+            foreach (AgentLink link in Enum.GetValues(typeof(AgentLink)))
+            {
+                icons[link] = PixelIcon.Create(StatusColor(link));
+            }
 
+            main = new MainForm();
             var menu = new ContextMenuStrip { Renderer = new TerminalMenuRenderer(), BackColor = Color.Black, ForeColor = Theme.Pale };
             menu.Font = TerminalForm.MonoFont(9.5f);
+            menu.Items.Add(new ToolStripMenuItem("Visa ögat", null, (_, _) => main.Reveal()) { Font = TerminalForm.MonoFont(9.5f, FontStyle.Bold) });
             statusItem = new ToolStripMenuItem("○ ingen kontakt med värden") { Enabled = false };
             menu.Items.Add(statusItem);
             menu.Items.Add(new ToolStripSeparator());
@@ -77,8 +83,21 @@ namespace AgenticEye
             };
             tray.MouseClick += (_, e) =>
             {
-                if (e.Button == MouseButtons.Left) Run("message");
+                if (e.Button == MouseButtons.Left) main.Reveal();
             };
+
+            main.Requested += OnMainRequest;
+            main.HiddenByUser += () =>
+            {
+                AppLog.Write("huvudfönstret doldes");
+                if (shownHideHint) return;
+                shownHideHint = true;
+                ToastForm.Show("agentic-eye lever kvar", "Ögat vakar i systemfältet. Visa ögat eller Avsluta finns i menyn där.", ToastLevel.Info);
+            };
+            if (!startHidden)
+            {
+                ui.Post(_ => main.Reveal(), null);
+            }
 
             foregroundTimer.Tick += (_, _) => TrackForeground();
             foregroundTimer.Start();
@@ -113,7 +132,56 @@ namespace AgenticEye
             }
         }
 
-        public void ShowSettingsFromOtherInstance() => ui.Post(_ => ShowSettings(), null);
+        public void ShowMainFromOtherInstance() => ui.Post(_ => main.Reveal(), null);
+
+        /// <summary>Färgen för statusen: i ikonen och i huvudfönstrets öga.</summary>
+        private static Color StatusColor(AgentLink link) => link switch
+        {
+            AgentLink.NoAgent => Theme.Dim,
+            AgentLink.Idle => Theme.Bright,
+            AgentLink.Working => Theme.Pale,
+            AgentLink.Blocked => Theme.Amber,
+            _ => Theme.Offline,
+        };
+
+        private void OnMainRequest(string what)
+        {
+            switch (what)
+            {
+                case "message":
+                    Run("message");
+                    break;
+                case "screenshot":
+                    // Fönstret ska inte med på bilden: dölj det och vänta tills Windows har ritat om.
+                    restoreMain = true;
+                    main.Hide();
+                    var wait = new System.Windows.Forms.Timer { Interval = 250 };
+                    wait.Tick += (_, _) =>
+                    {
+                        wait.Dispose();
+                        Run("region");
+                        if (overlay == null) RestoreMain();
+                    };
+                    wait.Start();
+                    break;
+                case "settings":
+                    ShowSettings();
+                    break;
+                case "history":
+                    ShowHistory();
+                    break;
+                case "about":
+                    ShowAbout();
+                    break;
+            }
+        }
+
+        private void RestoreMain()
+        {
+            if (!restoreMain) return;
+            restoreMain = false;
+            main.Reveal();
+        }
 
         private void ApplyHistoryLimits()
         {
@@ -180,6 +248,7 @@ namespace AgenticEye
                 _ => $"○ {status.Detail}",
             };
             preview?.ShowLink(status);
+            main.ShowStatus(status.State, statusItem.Text, StatusColor(status.State));
         }
 
         private void OnReceipt(string id, string state, string? reason)
@@ -294,6 +363,7 @@ namespace AgenticEye
                 AppLog.Write("utsnitt: avbrutet");
                 overlay?.Dispose();
                 overlay = null;
+                RestoreMain();
             };
             overlay.Show();
         }
@@ -418,6 +488,7 @@ namespace AgenticEye
                 if (form?.DialogResult == DialogResult.OK) Send(form.Message);
                 else AppLog.Write($"förhandsvisning ({form?.Message.Kind}): avbruten");
                 form?.Dispose();
+                RestoreMain();
             };
             preview.Show();
         }
@@ -545,6 +616,9 @@ namespace AgenticEye
 
         protected override void ExitThreadCore()
         {
+            main.AllowClose = true;
+            main.Close();
+            main.Dispose();
             poller.Dispose();
             commands.Dispose();
             hotkeys.Dispose();

@@ -53,6 +53,12 @@ namespace AgenticEye.UI
         /// <summary>Riktningen till pekaren i skärmpixlar från ögats mitt, null om musen stått still en stund.</summary>
         public Point? Toward { get; set; }
 
+        /// <summary>Färgen på kontur och iris, till exempel statusens färg. Tom: grön fosfor.</summary>
+        public Color Tint { get; set; } = Color.Empty;
+
+        /// <summary>Hur slutet ögat är i vila, 0–1: ett sömnigt öga när ingen lyssnar.</summary>
+        public double Drowsy { get; set; }
+
         /// <summary>Tålamodet i procent.</summary>
         public int Patience => 100 - Damage * 100 / Levels;
 
@@ -90,7 +96,7 @@ namespace AgenticEye.UI
                 nextWander = now.AddMilliseconds(700 + random.Next(1500));
             }
             var (ox, oy) = Pupil();
-            string next = $"{ox},{oy},{(int)(Closed(now) * 24)},{Damage},{GodMode},{Glaring(now)}";
+            string next = $"{ox},{oy},{(int)(Closed(now) * 24)},{Damage},{GodMode},{Glaring(now)},{Tint.ToArgb()}";
             if (next == key) return false;
             key = next;
             return true;
@@ -102,7 +108,7 @@ namespace AgenticEye.UI
         private double Closed(DateTime now)
         {
             if (IsClosed) return 1;
-            double closed = Damage * 0.07;
+            double closed = Math.Max(Damage * 0.07, Drowsy);
             if (now < winceUntil) closed = Math.Max(closed, 0.65);
             if (Glaring(now)) closed = Math.Max(closed, 0.5);
             double blink = (now - blinkStart).TotalMilliseconds;
@@ -126,7 +132,8 @@ namespace AgenticEye.UI
             var pixels = new Color[Width, Height];
             double closed = Closed(now);
             bool glare = Glaring(now);
-            Color outline = GodMode ? Theme.Amber : IsClosed ? Theme.Dim : Theme.Main;
+            bool tinted = !Tint.IsEmpty && !GodMode;
+            Color outline = GodMode ? Theme.Amber : tinted ? Tint : IsClosed ? Theme.Dim : Theme.Main;
 
             // Ögonlocken som två bågar: det övre sjunker ner mot det nedre när ögat sluts.
             var top = new int[Width];
@@ -171,8 +178,9 @@ namespace AgenticEye.UI
             // Iris och pupill, bara där ögat är öppet.
             var (ox, oy) = Pupil();
             double cx = Width / 2.0 + ox, cy = CenterY + 0.5 + oy;
-            Color ring = GodMode ? Theme.Amber : glare ? Theme.Red : Theme.Bright;
-            Color iris = GodMode ? AmberDim : glare ? Color.FromArgb(0x60, 0x00, 0x00) : Theme.Dim;
+            Color ring = GodMode ? Theme.Amber : glare ? Theme.Red : tinted ? Tint : Theme.Bright;
+            Color iris = GodMode ? AmberDim : glare ? Color.FromArgb(0x60, 0x00, 0x00)
+                : tinted ? Color.FromArgb(Tint.R / 2, Tint.G / 2, Tint.B / 2) : Theme.Dim;
             for (int x = 0; x < Width; x++)
             {
                 for (int y = 0; y < Height; y++)

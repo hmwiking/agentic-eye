@@ -40,6 +40,10 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 - [x] **Om-rutan** i tray-menyn: krönikan om Ögat skrivs ut tecken för tecken, och ett pixelöga
   (`win/UI/PixelEye.cs`) följer musen, blinkar, blir irriterat av klick och läker. Ett påskägg finns
   också. Inte testat: hög DPI.
+- [x] **Huvudfönstret**: ögat följer musen och har statusens färg (sömnigt utan kontakt eller agent),
+  med knappar för meddelande, skärmdump, inställningar, historik och om. Krysset döljer, Avsluta i
+  tray-menyn stänger. Visas vid manuell start men inte vid autostart (`--tray`), och äldre
+  installationer får flaggan vid start. Inte testat i VM:n ännu.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa

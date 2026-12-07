@@ -68,14 +68,23 @@ namespace AgenticEye
                 return 0;
             }
 
-            var context = new TrayContext();
+            try
+            {
+                Install.UpdateAutostart();
+            }
+            catch (Exception e)
+            {
+                AppLog.Error("autostart", e);
+            }
+
+            var context = new TrayContext(startHidden: Array.IndexOf(args, Install.TrayFlag) >= 0);
             var listener = new Thread(() =>
             {
                 try
                 {
                     while (showSettings.WaitOne())
                     {
-                        context.ShowSettingsFromOtherInstance();
+                        context.ShowMainFromOtherInstance();
                     }
                 }
                 catch (ObjectDisposedException)
@@ -110,7 +119,7 @@ namespace AgenticEye
             string where = others.Count == 0 ? "okänd process" : string.Join("\n", others.ConvertAll(Describe));
             AppLog.Write($"en instans kör redan: {where.Replace('\n', ';')}");
             var answer = MessageBox.Show(
-                $"agentic-eye körs redan:\n{where}\n\nJa: avsluta den och starta den här.\nNej: visa inställningarna i den som kör.",
+                $"agentic-eye körs redan:\n{where}\n\nJa: avsluta den och starta den här.\nNej: visa fönstret i den som kör.",
                 "agentic-eye", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.No)
             {
