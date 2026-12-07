@@ -6,8 +6,8 @@ using System.Windows.Forms;
 namespace AgenticEye.UI
 {
     /// <summary>
-    /// Om agentic-eye: krönikan om Ögat skrivs ut tecken för tecken, och ansiktet till vänster följer
-    /// muspekaren. Klick gör ont. ↑↑↓↓←→←→BA eller IDDQD slår på gudläget.
+    /// Om agentic-eye: krönikan om Ögat skrivs ut tecken för tecken, och pixelögat till vänster följer
+    /// muspekaren. Klick irriterar det. ↑↑↓↓←→←→BA eller IDDQD slår på gudläget.
     /// Allt ritas i formens OnPaint, utan barnkontroller, så att tangenterna når formen.
     /// </summary>
     internal sealed class AboutForm : TerminalForm
@@ -67,14 +67,14 @@ namespace AgenticEye.UI
         private const int TickMs = 15;
         private const int FaceScale = 4;
 
-        private readonly DoomGuy guy = new DoomGuy();
+        private readonly PixelEye eye = new PixelEye();
         private readonly Timer timer = new Timer { Interval = TickMs };
         private readonly Font titleFont = MonoFont(14f, FontStyle.Bold);
         private readonly Font bookFont = MonoFont(10f, FontStyle.Bold);
         private readonly Font bodyFont = MonoFont(10.5f, FontStyle.Italic);
         private readonly Font codaFont = MonoFont(11f, FontStyle.Bold | FontStyle.Italic);
         private readonly Font smallFont = MonoFont(8.5f);
-        private readonly Font healthFont = MonoFont(16f, FontStyle.Bold);
+        private readonly Font patienceFont = MonoFont(16f, FontStyle.Bold);
         private readonly string version = typeof(AboutForm).Assembly.GetName().Version.ToString(3);
 
         private (Kind, string)[] book = Chronicle;
@@ -91,7 +91,6 @@ namespace AgenticEye.UI
         private DateTime flashStart = DateTime.MinValue;
         private Point lastCursor;
         private DateTime cursorMoved = DateTime.Now;
-        private Rectangle lastFrame;
         private bool blinkOn;
 
         public AboutForm()
@@ -107,7 +106,6 @@ namespace AgenticEye.UI
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
 
             timer.Tick += (_, _) => OnTick();
-            guy.Greet(DateTime.Now);
             timer.Start();
         }
 
@@ -117,7 +115,7 @@ namespace AgenticEye.UI
         private int Dpi(int px) => (int)Math.Round(px * DeviceDpi / 96.0);
 
         private Rectangle FaceBox =>
-            new Rectangle(Pad + Dpi(8), HeaderHeight + Dpi(16), DoomGuy.BoxWidth * PixelScale, DoomGuy.BoxHeight * PixelScale);
+            new Rectangle(Pad + Dpi(8), HeaderHeight + Dpi(16), PixelEye.Width * PixelScale, PixelEye.Height * PixelScale);
 
         private Rectangle TextArea
         {
@@ -141,7 +139,7 @@ namespace AgenticEye.UI
 
         private Color ColorFor(Kind kind) => kind switch
         {
-            Kind.Title => guy.GodMode ? Theme.Amber : Theme.Bright,
+            Kind.Title => eye.GodMode ? Theme.Amber : Theme.Bright,
             Kind.Book => Theme.Main,
             Kind.Coda => Theme.Bright,
             _ => Theme.Pale,
@@ -219,7 +217,7 @@ namespace AgenticEye.UI
                 dirty = true;
             }
 
-            // Ansiktet följer pekaren, var den än är på skärmen.
+            // Ögat följer pekaren, var den än är på skärmen.
             var cursor = Cursor.Position;
             if (cursor != lastCursor)
             {
@@ -228,19 +226,9 @@ namespace AgenticEye.UI
             }
             var face = FaceBox;
             var center = PointToScreen(new Point(face.Left + face.Width / 2, face.Top + face.Height / 2));
-            int dx = cursor.X - center.X, half = face.Width / 2;
-            guy.Look = (now - cursorMoved).TotalSeconds > 4 ? (int?)null
-                : Math.Abs(dx) <= half ? 0
-                : Math.Abs(dx) <= half * 8 ? Math.Sign(dx)
-                : 2 * Math.Sign(dx);
-            if (guy.Holding && (MouseButtons & MouseButtons.Left) == 0) guy.Holding = false;
-            dirty |= guy.Tick(now);
-            var frame = guy.Frame(now);
-            if (frame != lastFrame)
-            {
-                lastFrame = frame;
-                dirty = true;
-            }
+            eye.Toward = (now - cursorMoved).TotalSeconds > 4 ? (Point?)null : new Point(cursor.X - center.X, cursor.Y - center.Y);
+            if (eye.Holding && (MouseButtons & MouseButtons.Left) == 0) eye.Holding = false;
+            dirty |= eye.Tick(now);
 
             if ((now - flashStart).TotalMilliseconds < 750) dirty = true;
             // Markören blinkar.
@@ -278,42 +266,38 @@ namespace AgenticEye.UI
             var g = e.Graphics;
             var now = DateTime.Now;
 
-            // Ansiktet i en ram, som i statusraden.
+            // Ögat i en ram.
             var face = FaceBox;
             var frame = Rectangle.Inflate(face, Dpi(6), Dpi(6));
             g.FillRectangle(Brushes.Black, frame);
-            using (var border = new Pen(guy.GodMode ? Theme.Amber : Theme.Dim, 1))
+            using (var border = new Pen(eye.GodMode ? Theme.Amber : Theme.Dim, 1))
             {
                 g.DrawRectangle(border, frame);
             }
-            if (guy.Loaded)
-            {
-                guy.Draw(g, face, PixelScale, now);
-            }
-            else
-            {
-                TextRenderer.DrawText(g, "◉", titleFont, face, Theme.Bright, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            }
+            eye.Draw(g, face, PixelScale, now);
 
-            // Hälsan under ansiktet, i röda siffror som i spelet.
+            // Tålamodet under ögat: grönt när det är lugnt, gult när det tryter, rött när det är slut.
             int y = frame.Bottom + Dpi(10);
-            TextRenderer.DrawText(g, "HÄLSA", bookFont, new Point(frame.Left, y), Theme.Dim);
-            string health = guy.GodMode ? "GUD" : $"{guy.Health}%";
-            var healthColor = guy.GodMode ? Theme.Amber : guy.IsDead ? Theme.Offline : Theme.Red;
-            var healthSize = TextRenderer.MeasureText(g, health, healthFont);
-            TextRenderer.DrawText(g, health, healthFont, new Point(frame.Right - healthSize.Width, y + Dpi(14)), healthColor);
-            y += Dpi(14) + healthSize.Height + Dpi(8);
+            TextRenderer.DrawText(g, "TÅLAMOD", bookFont, new Point(frame.Left, y), Theme.Dim);
+            string patience = eye.GodMode ? "GUD" : $"{eye.Patience}%";
+            var patienceColor = eye.GodMode ? Theme.Amber
+                : eye.IsClosed ? Theme.Red
+                : eye.Patience <= 40 ? Theme.Amber
+                : Theme.Bright;
+            var patienceSize = TextRenderer.MeasureText(g, patience, patienceFont);
+            TextRenderer.DrawText(g, patience, patienceFont, new Point(frame.Right - patienceSize.Width, y + Dpi(14)), patienceColor);
+            y += Dpi(14) + patienceSize.Height + Dpi(8);
             TextRenderer.DrawText(g, $"v{version}", bookFont, new Point(frame.Left, y), Theme.Main);
             y += bookFont.Height + Dpi(2);
-            string state = guy.IsDead ? "du dödade honom. han läker." : guy.Damage > 0 ? "sluta slå honom." : "klicka inte på honom.";
-            // Radbryts inom ramens bredd: raden under ansiktet får aldrig gå in i texten.
+            string state = eye.IsClosed ? "ögat vägrar se. det läker." : eye.Damage > 0 ? "sluta peta i ögat." : "peta inte i ögat.";
+            // Radbryts inom ramens bredd: raden under ögat får aldrig gå in i texten.
             var stateBox = new Rectangle(frame.Left, y, frame.Width, smallFont.Height * 3);
             TextRenderer.DrawText(g, state, smallFont, stateBox, Theme.Dark, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
 
             DrawText(g);
 
             // Sidfoten.
-            string foot = "ansiktet: DOOM © id Software · Esc stänger";
+            string foot = "Esc stänger";
             var footSize = TextRenderer.MeasureText(g, foot, smallFont);
             TextRenderer.DrawText(g, foot, smallFont, new Point(ClientSize.Width - Pad - footSize.Width, ClientSize.Height - footSize.Height - Dpi(8)), Theme.Dark);
 
@@ -400,9 +384,9 @@ namespace AgenticEye.UI
             var now = DateTime.Now;
             if (Rectangle.Inflate(FaceBox, Dpi(6), Dpi(6)).Contains(e.Location))
             {
-                guy.Hit(now);
-                guy.Holding = true;
-                guy.HoldStarted = now;
+                eye.Poke(now);
+                eye.Holding = true;
+                eye.HoldStarted = now;
                 Invalidate();
             }
             else if (TextArea.Contains(e.Location) && revealed < totalChars)
@@ -417,7 +401,7 @@ namespace AgenticEye.UI
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            guy.Holding = false;
+            eye.Holding = false;
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
@@ -472,8 +456,8 @@ namespace AgenticEye.UI
 
         private void ToggleGod()
         {
-            guy.GodMode = !guy.GodMode;
-            if (guy.GodMode)
+            eye.GodMode = !eye.GodMode;
+            if (eye.GodMode)
             {
                 flashStart = DateTime.Now;
                 Restart(GodBook);
@@ -504,13 +488,12 @@ namespace AgenticEye.UI
             if (disposing)
             {
                 timer.Dispose();
-                guy.Dispose();
                 titleFont.Dispose();
                 bookFont.Dispose();
                 bodyFont.Dispose();
                 codaFont.Dispose();
                 smallFont.Dispose();
-                healthFont.Dispose();
+                patienceFont.Dispose();
             }
             base.Dispose(disposing);
         }
