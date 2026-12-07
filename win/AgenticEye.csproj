@@ -35,6 +35,10 @@
     <EmbeddedResource Include="agentic-eye.ico">
       <LogicalName>agentic-eye.ico</LogicalName>
     </EmbeddedResource>
+    <!-- Ansiktet i Om-rutan: DOOM-ansiktena från statusraden, © id Software. -->
+    <EmbeddedResource Include="doomguy.png">
+      <LogicalName>doomguy.png</LogicalName>
+    </EmbeddedResource>
     <Compile Include="TrayContext.cs" />
     <Compile Include="Native.cs" />
     <Compile Include="AppLog.cs" />
@@ -60,6 +64,8 @@
     <Compile Include="UI\SettingsForm.cs" />
     <Compile Include="UI\HistoryForm.cs" />
     <Compile Include="UI\AskForm.cs" />
+    <Compile Include="UI\DoomGuy.cs" />
+    <Compile Include="UI\AboutForm.cs" />
   </ItemGroup>
 
 </Project>

@@ -23,6 +23,7 @@ namespace AgenticEye
         private Config config;
         private Dictionary<string, string> hotkeyProblems = new Dictionary<string, string>();
         private PreviewForm? preview;
+        private AboutForm? about;
         private SettingsForm? settings;
         private HistoryForm? history;
         private RegionOverlay? overlay;
@@ -63,6 +64,7 @@ namespace AgenticEye
             menu.Items.Add("Rensa historiken…", null, (_, _) => HistoryForm.CleanAll(null));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Inställningar…", null, (_, _) => ShowSettings());
+            menu.Items.Add("Om agentic-eye…", null, (_, _) => ShowAbout());
             menu.Items.Add("Avsluta", null, (_, _) => ExitThread());
             menu.Opening += (_, _) => UpdateMenuHotkeys(menu);
 
@@ -451,6 +453,24 @@ namespace AgenticEye
                 string where = poller.Current.State == AgentLink.Idle ? "" : " Agenten väcks när den blir ledig.";
                 ToastForm.Show("skickat", $"{t.Result}{where}", ToastLevel.Info);
             }, null));
+        }
+
+        private void ShowAbout()
+        {
+            if (about != null)
+            {
+                about.Activate();
+                return;
+            }
+
+            about = new AboutForm();
+            about.FormClosed += (_, _) =>
+            {
+                about?.Dispose();
+                about = null;
+            };
+            about.Show();
+            about.Activate();
         }
 
         private void ShowHistory()
