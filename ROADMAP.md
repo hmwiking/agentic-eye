@@ -37,6 +37,9 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   - Fönstren och exe-filen har ögat som ikon (`tools/make-icon.py`).
   - Testat i VM:n (Windows 10): lagringen åt båda hållen, listan, detaljvyn och att fönstret uppdateras
     direkt. Inte testat: hög DPI, rullisterna och rensningen.
+- [x] **Om-rutan** i tray-menyn: krönikan om Ögat skrivs ut tecken för tecken, och ansiktet ur DOOM
+  (`win/doomguy.png`, © id Software, bara så länge repot är privat) följer musen, tar skada av klick
+  och läker. Ett påskägg finns också. Inte testat i VM:n ännu, och inte heller hög DPI.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
