@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using AgenticEye.Clip;
 using AgenticEye.Protocol;
@@ -10,8 +11,8 @@ namespace AgenticEye.UI
     /// <summary>
     /// Visar exakt vad som lämnar VM:n innan det skickas. Enter skickar, Shift+Enter ger ny rad, Esc avbryter.
     /// Ligger alltid överst, så att man kan dra filer hit och titta i andra fönster medan den är öppen.
-    /// Med TIA-kod samlar den: varje ny TIA-kopia medan fönstret är öppet läggs till (se AddTia).
-    /// Urklippet bevakas bara då, och bara TIA:s format läses. Annat läggs till bara när användaren
+    /// Med kod (TIA Portal, SIMOTION SCOUT) samlar den: varje ny kodkopia medan fönstret är öppet läggs
+    /// till (se AddCode). Urklippet bevakas bara då, och bara editorernas format läses. Annat läggs till bara när användaren
     /// själv klistrar in: Ctrl+V bifogar bild, filer eller TIA-kod (text klistras i kommentaren som
     /// vanligt), Ctrl+Shift+V bifogar text som fil.
     /// </summary>
@@ -24,22 +25,21 @@ namespace AgenticEye.UI
         private readonly string metaBase;
         private readonly Image? image;
         private readonly TextBox? listing;
-        private readonly List<TiaContent> tiaCopies = new List<TiaContent>();
+        private readonly List<CodeCopy> codeCopies = new List<CodeCopy>();
         private readonly Timer clipboardDelay = new Timer { Interval = 150 };
-        private const string TiaFile = "tia-clipboard.xml";
         private const string Hint = "enter skicka · ctrl+v bifoga · esc avbryt";
         private bool listening;
 
-        /// <summary>Förhandsvisningen samlar TIA-kopior.</summary>
-        public bool CollectsTia => tiaCopies.Count > 0;
+        /// <summary>Förhandsvisningen samlar kodkopior.</summary>
+        public bool CollectsCode => codeCopies.Count > 0;
 
         public OutgoingMessage Message { get; }
 
-        public PreviewForm(OutgoingMessage message, Image? image, string? text, StatusSnapshot link, TiaContent? tia = null)
+        public PreviewForm(OutgoingMessage message, Image? image, string? text, StatusSnapshot link, CodeCopy? code = null)
         {
             Message = message;
             this.image = image;
-            if (tia != null) tiaCopies.Add(tia);
+            if (code != null) codeCopies.Add(code);
             TopMost = true;
             Heading = message.Kind switch
             {
@@ -121,7 +121,7 @@ namespace AgenticEye.UI
             var footer = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, AutoSize = true, BackColor = Color.Transparent };
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            hint = MakeLabel(tia != null ? "kopiera fler i TIA · " + Hint : Hint, Theme.Dim, 9f);
+            hint = MakeLabel(code != null ? $"kopiera fler i {(code.Family == "TIA" ? "TIA" : "SCOUT")} · " + Hint : Hint, Theme.Dim, 9f);
             status = MakeLabel("", Theme.Dim, 9f);
             footer.Controls.Add(hint, 0, 0);
             footer.Controls.Add(status, 1, 0);
@@ -155,10 +155,10 @@ namespace AgenticEye.UI
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            if (CollectsTia) Listen();
+            if (CollectsCode) Listen();
         }
 
-        /// <summary>Bevaka urklippet efter fler TIA-kopior. Bara när förhandsvisningen har TIA-kod.</summary>
+        /// <summary>Bevaka urklippet efter fler kodkopior. Bara när förhandsvisningen har kod.</summary>
         private void Listen()
         {
             if (listening || !IsHandleCreated) return;
@@ -189,44 +189,52 @@ namespace AgenticEye.UI
 
         private void CollectFromClipboard()
         {
-            TiaContent? tia;
+            CodeCopy? code;
             string? problem;
             try
             {
-                tia = ClipboardIo.ReadTia(out problem);
+                code = ClipboardIo.ReadCode(out problem);
             }
             catch (Exception e)
             {
                 AppLog.Error("förhandsvisning: urklippet", e);
                 return;
             }
-            if (tia == null)
+            if (code == null)
             {
-                // Annat än TIA-kod (ett taggnamn, en text) påverkar inte samlingen.
+                // Annat än kod (ett taggnamn, en text) påverkar inte samlingen.
                 if (problem != null) Flash("✗ krypterat nätverk, inte tillagt: skicka en skärmdump", Theme.Amber);
                 return;
             }
-            AddTia(tia);
+            AddCode(code);
         }
 
-        /// <summary>Lägger till en TIA-kopia, om den inte redan finns med, och bygger om bilagan.</summary>
-        public void AddTia(TiaContent tia)
+        /// <summary>
+        /// Lägger till en kodkopia, om den inte redan finns med, och bygger om bilagorna: en per familj
+        /// (tia-clipboard.xml, simotion-clipboard.txt).
+        /// </summary>
+        public void AddCode(CodeCopy code)
         {
-            if (tiaCopies.Exists(c => c.Key == tia.Key))
+            if (codeCopies.Exists(c => c.Key == code.Key))
             {
                 Flash("redan med", Theme.Dim);
                 return;
             }
-            tiaCopies.Add(tia);
+            codeCopies.Add(code);
             Listen();
-            var (xml, summary) = TiaClipboard.Build(tiaCopies);
-            Message.Attachments.RemoveAll(a => a.Name == TiaFile);
-            Message.Attachments.Add(new Attachment(TiaFile, "application/xml", System.Text.Encoding.UTF8.GetBytes(xml)));
-            if (listing != null) listing.Text = summary.Replace("\n", "\r\n");
+            Message.Attachments.RemoveAll(a => Array.IndexOf(CodeClipboard.FileNames, a.Name) >= 0);
+            var summaries = new List<string>();
+            foreach (var family in codeCopies.GroupBy(c => c.Family))
+            {
+                var (name, type, content, summary) = CodeClipboard.Build(family.ToList());
+                Message.Attachments.Add(new Attachment(name, type, System.Text.Encoding.UTF8.GetBytes(content)));
+                summaries.Add(summary);
+            }
+            if (listing != null) listing.Text = string.Join("\n\n", summaries).Replace("\n", "\r\n");
             string? tooBig = OutboxWriter.Problem(Message);
-            Flash(tooBig ?? $"+ tillagt · {tiaCopies.Count} kopior", tooBig == null ? Theme.Bright : Theme.Amber);
+            Flash(tooBig ?? $"+ tillagt · {codeCopies.Count} kopior", tooBig == null ? Theme.Bright : Theme.Amber);
             UpdateMeta();
-            AppLog.Write($"förhandsvisning: TIA-kopia {tiaCopies.Count} tillagd ({tia.Editor}, {tia.Fragments.Count} fragment)");
+            AppLog.Write($"förhandsvisning: kodkopia {codeCopies.Count} tillagd ({code.Describe})");
         }
 
         private void Flash(string text, Color color)
@@ -252,12 +260,12 @@ namespace AgenticEye.UI
                 return true;
             }
 
-            if (content.Tia != null)
+            if (content.Code != null)
             {
-                AddTia(content.Tia);
+                AddCode(content.Code);
                 return true;
             }
-            if (content.TiaProblem != null)
+            if (content.CodeProblem != null)
             {
                 Flash("✗ krypterat nätverk, inte tillagt: skicka en skärmdump", Theme.Amber);
                 return true;

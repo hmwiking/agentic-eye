@@ -66,11 +66,23 @@ tryck `Ctrl+C` och sedan `Ctrl+Shift+Alt+K`. Agenten får koden som SimaticML-XM
 - **Flera nätverk:** en kopia är det som är markerat i ett nätverk. Låt förhandsvisningen vara öppen (den ligger
   överst) och kopiera nästa nätverk med `Ctrl+C`: det läggs till direkt. Andra
   kopior (ett taggnamn, text) läggs inte till av sig själva: bifoga dem med `Ctrl+V`. `Ctrl+Shift+Alt+K` igen, eller Enter, skickar allt.
-  Urklippet bevakas bara medan förhandsvisningen med TIA-kod är öppen.
+  Urklippet bevakas bara medan förhandsvisningen med kod (TIA eller SCOUT) är öppen.
 - Nätverk i GRAPH-blockens för- och efterinstruktioner lägger TIA **krypterade** i urklippet
   (formatet `…PlcLanguages.Network`). Då kommer en varning: skicka en skärmdump i stället.
 - En kopia i projektträdet innehåller ingen kod, bara en referens.
 - HMI-sidor lägger bara en bild i urklippet (EMF), och den skickas som PNG.
+
+**SIMOTION SCOUT:** samma sak, i MCC, LAD/FBD och deklarationstabellen. Agenten får
+`simotion-clipboard.txt`, ett avsnitt per kopia:
+- **MCC:** ST-koden som SCOUT genererar för blocken, i ordning, med blockens kommentarer och villkoren
+  till `WAITFORCONDITION`. Ett helt program går bra. Programmets namn och VAR-deklarationer följer
+  inte med: kopiera deklarationstabellen också.
+- **LAD/FBD:** markerade element eller hela nätverk, som S7-LUX-XML. Hela nätverk har titel och
+  kommentar.
+- **Deklarationstabellen:** markera raderna och kopiera. Den blir `VAR`-block, med programmets
+  sökväg och projekt som rubrik.
+- Samla som i TIA: låt förhandsvisningen vara öppen och kopiera tabellen, diagrammet och nätverken
+  efter varandra.
 
 Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
 `Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
@@ -131,8 +143,9 @@ att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar h
      `/mnt/hgfs/Claude/agentic-eye`) och ett namn på VM:n. Den skapar `~/.config/agentic-eye/<vm>.toml`
      och mapparna `to-agent/` och `to-user/`, och visar vilken rot du ska ange i appens Inställningar
      i VM:n. Samma guide går att köra för sig med `agentic-eye-watch init`.
-   - **Med en konfiguration** används den direkt. **Med flera** väljer du i en lista, eller anger
-     `--vm <namn>`.
+   - **Sedan** väljer du VM i en lista, också när det bara finns en. Listan visar varje VM:s delade
+     mapp och märker de som redan har en bevakare (`● kör`, med agenten). `n` lägger till en ny VM med
+     guiden. `--vm <namn>` hoppar över listan, och utan terminal krävs det om det finns flera.
    - Sedan väljer du agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter
      i herdr heter alltid samma sak, så valet sparas inte. Agenten får ett eget namn, till exempel
      `eye-tia20`, och det är namnet som binder.
@@ -146,7 +159,10 @@ ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`
 
 Hantera VM:ar:
 - `agentic-eye-watch vms` listar dem, med delad mapp och om bevakaren kör.
-- `agentic-eye-watch init` lägger till en.
+- `agentic-eye-watch init` lägger till en. **Varje VM har en egen delad mapp och en egen bevakare,
+  bunden till en egen agent.** Två agenter på samma värd betyder två VM:ar, till exempel
+  `/mnt/hgfs/Claude/agentic-eye-tia20` och `/mnt/hgfs/Claude/agentic-eye-tia21`. `init` och `edit`
+  vägrar en mapp som en annan VM redan använder.
 - `agentic-eye-watch edit <vm>` byter delad mapp. Övriga inställningar ändras direkt i filen.
 - `agentic-eye-watch remove <vm>` tar bort konfigurationen, och om du vill de mottagna meddelandena.
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
@@ -192,6 +208,9 @@ lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessio
   märks Claude-agenter utan regler med `⚠ utan regler`. När bevakaren binder sig, och när agenten
   startas om i samma pane, varnar den i loggen och med en notis i VM:n om regelfilen inte är laddad
   eller om agenten kör med `--dangerously-skip-permissions`.
+- **Bara den bundna agenten pratar med VM:n.** I en herdr-pane vägrar `eye read`, `clip`, `notify`
+  och `ask` om VM:ns bevakare är bunden till en annan pane, också med `--vm`. En gammal session, eller
+  agenten för en annan VM, kan alltså inte skicka notiser eller läsa meddelanden som inte är dess.
 - **`rules`** i `<vm>.toml` bestämmer vad bevakaren gör då:
   - `strict` (standard): väcker inte agenten. Meddelandena väntar tills agenten startats om med
     `eye-claude`, och går ut efter `max_wait`. Också när kontrollen inte går att göra.

@@ -195,6 +195,25 @@ def state_dir(vm):
     return state_root() / vm
 
 
+def vms_sharing(share, exclude=None):
+    """
+    VM:ar vars delade mapp är share, ligger i den eller innehåller den. En bevakare per delad mapp:
+    två VM:ar i samma mapp skulle läsa varandras meddelanden.
+    """
+    want = os.path.realpath(os.path.expanduser(str(share)))
+    found = []
+    for vm in list_vms():
+        if vm == exclude:
+            continue
+        try:
+            other = os.path.realpath(str(load_config(vm).share))
+        except (ValueError, OSError):
+            continue
+        if other == want or other.startswith(want + os.sep) or want.startswith(other + os.sep):
+            found.append(vm)
+    return found
+
+
 def risky_name(name):
     """Ett skript eller en körbar fil, bedömt efter filnamnets ändelse (innehållet läses inte)."""
     return str(name).lower().endswith(RISKY_SUFFIXES)

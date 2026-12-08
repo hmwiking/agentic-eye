@@ -8,7 +8,8 @@
   eye ask FRÅGA [--choice A --choice B] [--free] [--wait S]          fråga användaren i VM:n
 
 VM:n väljs med --vm, annars $EYE_VM, annars den VM vars bevakare är bunden till den här herdr-panen
-($HERDR_PANE_ID). eye gissar aldrig.
+($HERDR_PANE_ID). eye gissar aldrig. I en herdr-pane vägrar read, clip, notify och ask om VM:ns
+bevakare är bunden till en annan pane, också med --vm: bara den bundna agenten pratar med VM:n.
 """
 import argparse
 import json
@@ -44,6 +45,29 @@ def resolve_vm(explicit):
             raise SystemExit(f"eye: flera VM:ar är bundna till pane {pane} ({', '.join(matches)}), ange --vm")
     raise SystemExit("eye: vet inte vilken VM. Ange --vm eller EYE_VM, eller kör i panen som bevakaren är "
                      f"bunden till. Konfigurerade: {', '.join(p.list_vms()) or 'inga'}")
+
+
+def check_binding(config):
+    """
+    Bara agenten som bevakaren är bunden till får läsa från och skicka till VM:n. En annan agent (en
+    gammal session, eller en agent som hör till en annan VM) skulle annars kunna skicka notiser och
+    urklipp, eller läsa och markera meddelanden som aldrig når rätt agent. Utanför herdr finns ingen
+    pane att jämföra med, och där gäller --vm som förut.
+    """
+    pane = os.environ.get("HERDR_PANE_ID")
+    if not pane:
+        return
+    try:
+        state = json.loads((p.state_dir(config.vm) / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    agent = state.get("agent") if isinstance(state, dict) else None
+    bound = agent.get("pane") if isinstance(agent, dict) else None
+    if bound and bound != pane:
+        name = agent.get("name") or "en annan agent"
+        raise SystemExit(f"eye: VM:n {config.vm} är bunden till {name} ({bound}), inte till den här panen ({pane}). "
+                         "Den här sessionen ska inte läsa från eller skicka till den VM:n. Byt agent med "
+                         "agentic-eye-watch om det är meningen.")
 
 
 def load_messages(folder):
@@ -408,6 +432,8 @@ def main(argv=None):
         return 1
     commands = {"read": cmd_read, "list": cmd_list, "status": cmd_status, "clip": cmd_clip, "notify": cmd_notify,
                 "ask": cmd_ask}
+    if args.command in ("read", "clip", "notify", "ask"):
+        check_binding(config)
     return commands[args.command](config, args)
 
 

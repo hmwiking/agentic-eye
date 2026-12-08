@@ -51,6 +51,8 @@
     <Compile Include="Clip\ClipboardIo.cs" />
     <Compile Include="Clip\SelectionGrabber.cs" />
     <Compile Include="Clip\TiaClipboard.cs" />
+    <Compile Include="Clip\CodeCopy.cs" />
+    <Compile Include="Clip\SimotionClipboard.cs" />
     <Compile Include="Protocol\OutboxWriter.cs" />
     <Compile Include="Protocol\StatusPoller.cs" />
     <Compile Include="Protocol\CommandInbox.cs" />

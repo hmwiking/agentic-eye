@@ -52,6 +52,13 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   **Openness hålls utanför verktyget med flit:** beroendet av TIA-versionen (Siemens.Engineering.dll
   per version, behörighetsgrupp, godkännande) hör inte hemma här. EMF i urklippet ritas om till PNG (HMI-sidor, Visio).
   Provat i appen i VM:n med LAD-element och flera kopior. Inte provat: FBD, HMI-EMF i appen.
+- [x] **SIMOTION SCOUT från urklippet**: MCC (`MCC_ObjectModel`: den genererade ST-koden per block
+  och villkoren), LAD/FBD (`KOP-FUP editor CF`: hela nätverk med titel och kommentar,
+  `CF_LUX_XML`: element) och deklarationstabellen (`DeclTabParameter` och `CF_SYMBOL`) blir
+  `simotion-clipboard.txt`. Samlas i förhandsvisningen som TIA-kod. Provat mot dumpar under .NET 8
+  (ett helt MCC-program, 764 block, på 0,4 s) och i appen i VM:n (LAD-nätverk, MCC och två
+  deklarationstabeller samlade i ett meddelande). Inte provat: FBD, ST-källor, variabler med
+  kommentar och startvärde, å, ä och ö.
 - [x] **Ctrl+V i förhandsvisningen** bifogar bild, filer eller TIA-kod ur urklippet. Text klistras i
   kommentaren som vanligt, `Ctrl+Shift+V` bifogar den som `clipboard.txt`.
 - [x] **Skript och körbara filer**: appen varnar när de bifogas, `eye read` märker dem, skillen
@@ -62,6 +69,17 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   går igenom.
 - [x] **`agentic-eye-watch purge`**: tar bort lästa och utgångna meddelanden på värden, aldrig olästa.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
+- [ ] **Kod tillbaka till SCOUT**: agenten lägger SCOUT:s egna format i urklippet, så att det går
+  att klistra in direkt i editorn (till exempel `eye clip --simotion-decl FIL`). Prova först i VM:n
+  med ett PowerShell-skript som lägger tillbaka en dump, innan något byggs:
+  - deklarationstabellen (`DeclTabParameter`, med `CF_SYMBOL`): troligt, ren text med sju rader per
+    variabel och inga id:n
+  - LAD/FBD (`CF_LUX_XML`): kanske, XML utan projekt-id:n, men SCOUT lade också `CF_LUX_CONDITION3`
+    (en OLE-referens) bredvid, och den kan krävas
+  - MCC (`MCC_ObjectModel`): knappast, binär objektmodell med GUID:er och block-id:n
+  - TIA: nej, BinaryFormatter och krypterade nätverk
+
+  ST går redan i dag: `eye clip` med text, inklistrad i en ST-källa eller ett Lens-block.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
   nycklar utan att användaren godkänner det. Gäller bara agentsessionen. Se README, "Regler för agenten".

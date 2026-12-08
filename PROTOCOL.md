@@ -65,6 +65,11 @@ Manifestet får vara högst 256 KB.
   roten `<TiaClipboard copies="…">` med en `<Copy format="…" editor="…">` per kopia (flera när
   förhandsvisningen samlade) och i den ett `<Fragment root="…">` per SimaticML-fragment.
   En EMF i urklippet (till exempel från TIA:s HMI-editor) blir `clipboard.png`.
+- Kod kopierad i SIMOTION SCOUT (MCC, LAD/FBD, deklarationstabellen) blir bilagan
+  `simotion-clipboard.txt` (`text/plain`, UTF-8): ett avsnitt per kopia, med rubriken
+  `(* ===== i/N · … ===== *)`. MCC är genererad ST, LAD/FBD S7-LUX-XML per nätverk och
+  deklarationstabellen `VAR`-block. Som all `text/plain` visas den i `eye read` om den är liten och
+  annars som en sökväg.
 - `source` och `in_reply_to` kan utelämnas.
 - Skript och körbara filer (efter ändelsen: `RISKY_SUFFIXES` i `protocol.py`, samma lista som
   `SafePaths.RiskySuffixes` i appen) får skickas. Appen varnar när de bifogas, och `eye read` märker
