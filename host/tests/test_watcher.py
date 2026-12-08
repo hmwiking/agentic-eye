@@ -83,6 +83,9 @@ class Base(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # Testerna kan köras i en herdr-pane: den får inte påverka eye:s kontroll av bindningen.
+        os.environ.pop("HERDR_PANE_ID", None)
+        os.environ.pop("EYE_VM", None)
         # Agenter i testerna kör med regelfilen om inget annat sägs (rules = strict är standard).
         (self.bin / "default_argv.json").write_text(json.dumps(["/opt/claude", "--settings", str(rules.path())]))
         self.write_config()
@@ -635,6 +638,27 @@ class EyeTests(Base):
         self.assertEqual(code, 0)
         self.assertIn("tia20", out)
 
+    def test_only_the_bound_agent_talks_to_the_vm(self):
+        # Bevakaren är bunden till w:p1. En annan agent (w:p9) får varken läsa eller skicka, inte heller
+        # med --vm. status är bara läsning av status och går.
+        msg_id = self.send(comment="hemligt")
+        self.watcher().poll()
+        other = {"HERDR_PANE_ID": "w:p9"}
+        for args in (("read",), ("notify", "hej"), ("clip", "text"), ("ask", "ja?", "--choice", "Ja")):
+            with self.assertRaises(SystemExit) as e:
+                self.run_eye("--vm", "tia20", *args, env=other)
+            self.assertIn("bunden till", str(e.exception))
+        self.assertEqual(list((self.share / p.TO_USER).glob("*.cmd")), [])
+        self.assertTrue((self.state / "tia20" / "inbox" / msg_id).is_dir())
+        code, _ = self.run_eye("--vm", "tia20", "status", env=other)
+        self.assertEqual(code, 0)
+        # Den bundna agenten, och utan herdr, går det som förut.
+        code, out = self.run_eye("--vm", "tia20", "read", env={"HERDR_PANE_ID": "w:p1"})
+        self.assertEqual(code, 0)
+        self.assertIn("> hemligt", out)
+        code, _ = self.run_eye("--vm", "tia20", "notify", "hej")
+        self.assertEqual(code, 0)
+
     def test_never_guesses_vm(self):
         with self.assertRaises(SystemExit):
             self.run_eye("status", env={"HERDR_PANE_ID": "nope"})
@@ -925,6 +949,17 @@ class SetupTests(Base):
         with self.assertRaises(setup.SetupError):
             setup.create("win11", str(self.new_share))
 
+    def test_two_vms_never_share_a_folder(self):
+        setup.create("win11", str(self.new_share))
+        with self.assertRaises(setup.SetupError) as e:
+            setup.create("win10", str(self.new_share))
+        self.assertIn("win11", str(e.exception))
+        with self.assertRaises(setup.SetupError):
+            setup.create("win10", str(self.new_share / "under"))
+        other = self.new_share.parent / "agentic-eye-win10"
+        setup.create("win10", str(other))
+        self.assertEqual(p.list_vms(), ["win10", "win11"])
+
     def test_refuses_config_on_share(self):
         with mock.patch.dict(os.environ, {"AGENTIC_EYE_CONFIG_DIR": str(self.new_share / "conf")}):
             with self.assertRaises(setup.SetupError):
@@ -942,6 +977,21 @@ class SetupTests(Base):
         self.assertEqual(pick("2\n"), "bbb")
         self.assertEqual(pick("\n"), "aaa")
         self.assertEqual(pick("ccc\nbbb\n"), "bbb")
+
+    def test_choose_vm_marks_running_and_offers_new(self):
+        setup.create("aaa", str(self.new_share))
+        p.state_dir("aaa").mkdir(parents=True, exist_ok=True)
+        p.write_json(p.state_dir("aaa") / "state.json", {"agent": {"name": "mlf", "pane": "w:p1"}}, overwrite=True)
+        out = io.StringIO()
+        running = lambda share: share == self.new_share
+        # aaa kör redan: Enter föreslår n, och att välja aaa ger ett fel och en ny fråga. n kör guiden.
+        other = self.root / "Windows" / "annan"
+        vm = setup.choose_vm(["aaa"], inp=io.StringIO(f"1\n\n{other}\nbbb\n"), out=out, color=False, is_running=running)
+        self.assertEqual(vm, "bbb")
+        self.assertIn("● kör (agent mlf)", out.getvalue())
+        self.assertIn("aaa har redan en bevakare", out.getvalue())
+        self.assertIn("[n]", out.getvalue())
+        self.assertEqual(p.load_config("bbb").share, other)
 
     def test_windows_root_hint(self):
         with mock.patch.object(Path, "home", return_value=Path("/home/u")):
@@ -1057,6 +1107,20 @@ class PurgeTests(Base):
         self.purge("--older-than", "7d")  # en enda VM: namnet behövs inte
         self.assertFalse(old.exists())
         self.assertTrue(new.exists())
+
+    def test_busy_watcher_names_vm_agent_and_next_step(self):
+        from agentic_eye.watcher import share_lock
+        p.state_dir("tia20").mkdir(parents=True, exist_ok=True)
+        p.write_json(p.state_dir("tia20") / "state.json", {"agent": {"name": "dev", "pane": "wH:p2"}}, overwrite=True)
+        held = share_lock(self.config.share)
+        self.addCleanup(held.close)
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            code = watcher_main(["--vm", "tia20", "--agent", "eye-tia20", "--no-banner"])
+        self.assertEqual(code, 1)
+        self.assertIn("körs redan för tia20", err.getvalue())
+        self.assertIn("bunden till dev i wH:p2", err.getvalue())
+        self.assertIn("agentic-eye-watch init", err.getvalue())
 
     def test_purge_rejects_bad_input(self):
         with self.assertRaises(SystemExit):

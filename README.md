@@ -143,8 +143,9 @@ att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar h
      `/mnt/hgfs/Claude/agentic-eye`) och ett namn på VM:n. Den skapar `~/.config/agentic-eye/<vm>.toml`
      och mapparna `to-agent/` och `to-user/`, och visar vilken rot du ska ange i appens Inställningar
      i VM:n. Samma guide går att köra för sig med `agentic-eye-watch init`.
-   - **Med en konfiguration** används den direkt. **Med flera** väljer du i en lista, eller anger
-     `--vm <namn>`.
+   - **Sedan** väljer du VM i en lista, också när det bara finns en. Listan visar varje VM:s delade
+     mapp och märker de som redan har en bevakare (`● kör`, med agenten). `n` lägger till en ny VM med
+     guiden. `--vm <namn>` hoppar över listan, och utan terminal krävs det om det finns flera.
    - Sedan väljer du agent i en lista (↑↓ eller en siffra, `r` byter namn, Enter väljer). Nya agenter
      i herdr heter alltid samma sak, så valet sparas inte. Agenten får ett eget namn, till exempel
      `eye-tia20`, och det är namnet som binder.
@@ -158,7 +159,10 @@ ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`
 
 Hantera VM:ar:
 - `agentic-eye-watch vms` listar dem, med delad mapp och om bevakaren kör.
-- `agentic-eye-watch init` lägger till en.
+- `agentic-eye-watch init` lägger till en. **Varje VM har en egen delad mapp och en egen bevakare,
+  bunden till en egen agent.** Två agenter på samma värd betyder två VM:ar, till exempel
+  `/mnt/hgfs/Claude/agentic-eye-tia20` och `/mnt/hgfs/Claude/agentic-eye-tia21`. `init` och `edit`
+  vägrar en mapp som en annan VM redan använder.
 - `agentic-eye-watch edit <vm>` byter delad mapp. Övriga inställningar ändras direkt i filen.
 - `agentic-eye-watch remove <vm>` tar bort konfigurationen, och om du vill de mottagna meddelandena.
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
@@ -204,6 +208,9 @@ lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessio
   märks Claude-agenter utan regler med `⚠ utan regler`. När bevakaren binder sig, och när agenten
   startas om i samma pane, varnar den i loggen och med en notis i VM:n om regelfilen inte är laddad
   eller om agenten kör med `--dangerously-skip-permissions`.
+- **Bara den bundna agenten pratar med VM:n.** I en herdr-pane vägrar `eye read`, `clip`, `notify`
+  och `ask` om VM:ns bevakare är bunden till en annan pane, också med `--vm`. En gammal session, eller
+  agenten för en annan VM, kan alltså inte skicka notiser eller läsa meddelanden som inte är dess.
 - **`rules`** i `<vm>.toml` bestämmer vad bevakaren gör då:
   - `strict` (standard): väcker inte agenten. Meddelandena väntar tills agenten startats om med
     `eye-claude`, och går ut efter `max_wait`. Också när kontrollen inte går att göra.
