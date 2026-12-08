@@ -52,7 +52,7 @@ namespace AgenticEye
                 icons[link] = PixelIcon.Create(StatusColor(link));
             }
 
-            main = new MainForm();
+            main = new MainForm { TopMost = config.MainOnTop };
             var menu = new ContextMenuStrip { Renderer = new TerminalMenuRenderer(), BackColor = Color.Black, ForeColor = Theme.Pale };
             menu.Font = TerminalForm.MonoFont(9.5f);
             menu.Items.Add(new ToolStripMenuItem("Visa ögat", null, (_, _) => main.Reveal()) { Font = TerminalForm.MonoFont(9.5f, FontStyle.Bold) });
@@ -69,6 +69,16 @@ namespace AgenticEye
             menu.Items.Add("Historik…", null, (_, _) => ShowHistory());
             menu.Items.Add("Rensa historiken…", null, (_, _) => HistoryForm.CleanAll(null));
             menu.Items.Add(new ToolStripSeparator());
+            var onTop = new ToolStripMenuItem("Ögat alltid överst") { Checked = config.MainOnTop };
+            onTop.Click += (_, _) =>
+            {
+                config.MainOnTop = !config.MainOnTop;
+                onTop.Checked = config.MainOnTop;
+                main.TopMost = config.MainOnTop;
+                foreach (Form? f in new Form?[] { settings, history, about }) if (f != null) f.TopMost = config.MainOnTop;
+                TrySave();
+            };
+            menu.Items.Add(onTop);
             menu.Items.Add("Inställningar…", null, (_, _) => ShowSettings());
             menu.Items.Add("Om agentic-eye…", null, (_, _) => ShowAbout());
             menu.Items.Add("Avsluta", null, (_, _) => ExitThread());
@@ -576,6 +586,8 @@ namespace AgenticEye
                 about?.Dispose();
                 about = null;
             };
+            // Ett fönster som ligger överst skulle annars täcka det som öppnas från det.
+            about.TopMost = config.MainOnTop;
             about.Show();
             about.Activate();
         }
@@ -594,6 +606,8 @@ namespace AgenticEye
                 history?.Dispose();
                 history = null;
             };
+            // Ett fönster som ligger överst skulle annars täcka det som öppnas från det.
+            history.TopMost = config.MainOnTop;
             history.Show();
             history.Activate();
         }
@@ -646,6 +660,8 @@ namespace AgenticEye
                     ToastForm.Show("sparat", config.ShareProblem() ?? $"Delad mapp: {config.SharePath}", config.ShareProblem() == null ? ToastLevel.Ok : ToastLevel.Warn);
                 }
             };
+            // Ett fönster som ligger överst skulle annars täcka det som öppnas från det.
+            settings.TopMost = config.MainOnTop;
             settings.Show();
             settings.Activate();
         }

@@ -34,7 +34,8 @@ kommentaren som vanligt) och `Ctrl+Shift+V` för att bifoga text som `clipboard.
 2. Starta den därifrån i VM:n. Huvudfönstret öppnas: ögat, som följer musen och har statusens
    färg, och knappar för meddelande, skärmdump (utsnitt), inställningar, historik och om. Krysset
    döljer bara fönstret, appen lever kvar i systemfältet. Ett klick på ikonen, eller **Visa ögat** i
-   tray-menyn, tar fram det igen, och **Avsluta** stänger appen. Syns den inte, se Felsökning nedan.
+   tray-menyn, tar fram det igen, och **Avsluta** stänger appen. **Ögat alltid överst** i samma meny
+   lägger fönstret över andra fönster och sparas till nästa start. Syns den inte, se Felsökning nedan.
 3. Ange roten i Inställningar och tryck på **Installera + autostart**. Appen kopieras till
    `%LOCALAPPDATA%\Programs\agentic-eye` och startar därifrån vid inloggning, direkt till systemfältet
    (med `--tray`, utan huvudfönstret). Roten är till exempel:
