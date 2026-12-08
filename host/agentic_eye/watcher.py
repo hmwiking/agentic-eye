@@ -549,6 +549,15 @@ def cmd_purge(argv, out):
     return 0
 
 
+def _bound_to(vm):
+    """" (bunden till NAMN i PANE)" ur bevakarens state.json, eller tom text."""
+    try:
+        agent = json.loads((p.state_dir(vm) / "state.json").read_text(encoding="utf-8")).get("agent") or {}
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return f" (bunden till {agent.get('name')} i {agent.get('pane')})" if agent.get("pane") else ""
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     out = sys.stdout
@@ -616,15 +625,16 @@ def main(argv=None):
     if not args.vm:
         interactive = sys.stdin.isatty() and sys.stdout.isatty()
         try:
-            if len(vms) == 1:
+            if interactive and vms:
+                # Alltid en lista, också med en VM: den visar mappen, vilka som redan kör, och n för en ny.
+                args.vm = setup.choose_vm(vms, is_running=share_running)
+            elif interactive:
+                args.vm = setup.wizard()
+            elif len(vms) == 1:
                 args.vm = vms[0]
-            elif not interactive:
+            else:
                 parser.error("ange --vm (" + (", ".join(vms) if vms else
                              f"ingen konfiguration i {p.config_dir()}: kör agentic-eye-watch init") + ")")
-            elif vms:
-                args.vm = setup.choose_vm(vms)
-            else:
-                args.vm = setup.wizard()
         except (setup.SetupError, KeyboardInterrupt, EOFError):
             print("\n  avbrutet", file=sys.stderr)
             return 1
@@ -638,7 +648,12 @@ def main(argv=None):
     if not args.dry_run:
         lock = share_lock(config.share)
         if lock is None:
-            print(f"FEL: agentic-eye-watch körs redan för {config.share}", file=sys.stderr)
+            print(f"FEL: agentic-eye-watch körs redan för {config.vm} ({config.share}){_bound_to(config.vm)}.",
+                  file=sys.stderr)
+            print("  En bevakare per VM och delad mapp. Stoppa den för att byta agent. En agent till behöver "
+                  "en VM till, med en egen delad mapp.", file=sys.stderr)
+            print("  Lägg till en VM: starta agentic-eye-watch utan --vm och välj n, eller kör agentic-eye-watch init",
+                  file=sys.stderr)
             return 1
 
     log = Log(out)
@@ -648,7 +663,7 @@ def main(argv=None):
     agent_name = None
     if interactive and not args.once:
         try:
-            chosen = picker.pick(f"eye-{config.vm}", title=f"VÄLJ AGENT FÖR {config.vm.upper()}",
+            chosen = picker.pick(f"eye-{config.vm}", title=f"VÄLJ AGENT FÖR {config.vm.upper()} · {config.share}",
                                  check_rules=config.rules != "off")
         except picker.Cancelled as e:
             print(f"FEL: {e}", file=sys.stderr)

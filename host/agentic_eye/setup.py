@@ -3,6 +3,7 @@
 Körs av agentic-eye-watch när ingen konfiguration finns (i en terminal), eller med
 `agentic-eye-watch init`. Med flera konfigurationer och utan --vm visas en väljare i stället.
 """
+import json
 import os
 import sys
 from pathlib import Path
@@ -80,6 +81,7 @@ def create(vm, share):
     path = p.config_dir() / f"{vm}.toml"
     if path.exists():
         raise SetupError(f"{path} finns redan")
+    _check_not_shared(share_path, vm)
 
     # Samma kontroll som när konfigurationen läses: den får inte gå att ändra från VM:n.
     probe = p.Config(vm=vm, path=path, share=share_path)
@@ -96,6 +98,13 @@ def create(vm, share):
     p.load_config(vm)  # samma validering som vid start
     rules.ensure_file() or rules.add_missing()
     return path
+
+
+def _check_not_shared(share_path, vm):
+    others = p.vms_sharing(share_path, exclude=vm)
+    if others:
+        raise SetupError(f"{', '.join(others)} använder redan {share_path} (eller en mapp i eller runt den). "
+                         "Varje VM behöver en egen delad mapp, till exempel …/agentic-eye-<vm>")
 
 
 def _ask(prompt, default, paint, inp, out):
@@ -151,25 +160,56 @@ def wizard(inp=None, out=None, color=None):
     return vm
 
 
-def choose_vm(vms, inp=None, out=None, color=None):
-    """Flera konfigurationer: välj med nummer. Enter tar den första."""
+def choose_vm(vms, inp=None, out=None, color=None, is_running=None):
+    """
+    Välj VM vid start: alla konfigurationer med delad mapp, och om en bevakare redan kör för dem (och
+    vilken agent den är bunden till). n lägger till en ny VM med guiden. Enter tar den första som inte
+    redan har en bevakare, eller n om alla har det. Visas också med en enda VM, så att det syns vilken
+    mapp som gäller.
+    """
     inp, out = inp or sys.stdin, out or sys.stdout
     paint = Paint(use_color(out) if color is None else color)
+    is_running = is_running or (lambda share: False)
+    running = {}
     print("", file=out)
     print("  " + paint("┌─ VÄLJ VM ", MID) + paint("─" * 49, DARK), file=out)
     for i, vm in enumerate(vms, 1):
         try:
-            share = str(p.load_config(vm).share)
+            share = p.load_config(vm).share
+            running[vm] = is_running(share)
+            text = str(share)
         except (ValueError, OSError) as e:
-            share = f"fel: {e}"
-        print("  " + paint("│ ", MID) + paint(f"{i:>2}  ", BRIGHT) + paint(vm.ljust(16), PALE) + paint(share, DIM), file=out)
+            running[vm], text = False, f"fel: {e}"
+        mark = paint(f"  ● kör{_bound(vm)}", BRIGHT) if running[vm] else ""
+        print("  " + paint("│ ", MID) + paint(f"{i:>2}  ", BRIGHT) + paint(vm.ljust(16), PALE) + paint(text, DIM) + mark,
+              file=out)
+    print("  " + paint("│ ", MID) + paint(" n  ", BRIGHT) + paint("ny VM …", PALE), file=out)
+    default = next((vm for vm in vms if not running.get(vm)), "n")
     while True:
-        answer = _ask("nummer eller namn", vms[0], paint, inp, out)
+        answer = _ask("nummer, namn eller n", default, paint, inp, out)
+        if answer.lower() == "n":
+            return wizard(inp, out, color)
+        vm = None
         if answer in vms:
-            return answer
-        if answer.isdigit() and 1 <= int(answer) <= len(vms):
-            return vms[int(answer) - 1]
-        print("  " + paint("✗ ", RED) + paint("finns inte i listan", AMBER), file=out)
+            vm = answer
+        elif answer.isdigit() and 1 <= int(answer) <= len(vms):
+            vm = vms[int(answer) - 1]
+        if vm is None:
+            print("  " + paint("✗ ", RED) + paint("finns inte i listan", AMBER), file=out)
+        elif running.get(vm):
+            print("  " + paint("✗ ", RED) + paint(f"{vm} har redan en bevakare{_bound(vm)}. Stoppa den för att byta "
+                                                  "agent, eller välj n för en ny VM med en egen mapp.", AMBER), file=out)
+        else:
+            return vm
+
+
+def _bound(vm):
+    """" (agent NAMN)" ur bevakarens state.json, eller tom text."""
+    try:
+        agent = json.loads((p.state_dir(vm) / "state.json").read_text(encoding="utf-8")).get("agent") or {}
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return f" (agent {agent['name']})" if isinstance(agent, dict) and agent.get("name") else ""
 
 
 # ---------------------------------------------------------------- Lista, ändra, ta bort
@@ -235,6 +275,7 @@ def edit(vm, is_running, inp=None, out=None, color=None):
                 p.check_config_location(p.Config(vm=vm, path=config.path, share=share_path))
             except ValueError as e:
                 raise SetupError(str(e)) from None
+            _check_not_shared(share_path, vm)
             break
         except SetupError as e:
             print("  " + paint("✗ ", RED) + paint(str(e), AMBER), file=out)

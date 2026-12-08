@@ -36,7 +36,7 @@ namespace AgenticEye.UI
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Controls.Add(layout);
 
-            Section(layout, "DELAD MAPP", "roten som värden ser, med to-agent och to-user i");
+            Section(layout, "DELAD MAPP", "roten som värden ser, med to-agent och to-user i · dra en mapp hit eller välj");
             share = MakeTextBox();
             share.Text = config.SharePath;
             share.Dock = DockStyle.Fill;
@@ -54,6 +54,18 @@ namespace AgenticEye.UI
             layout.Controls.Add(shareStatus);
             layout.SetColumnSpan(shareStatus, 2);
             share.TextChanged += (_, _) => CheckShare();
+            // Dra en mapp från Utforskaren till rutan. En fil ger mappen den ligger i.
+            share.AllowDrop = true;
+            share.DragEnter += (_, e) =>
+            {
+                e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            share.DragDrop += (_, e) =>
+            {
+                if (e.Data?.GetData(DataFormats.FileDrop) is not string[] paths || paths.Length == 0) return;
+                string path = paths[0];
+                share.Text = System.IO.Directory.Exists(path) ? path : System.IO.Path.GetDirectoryName(path) ?? path;
+            };
             CheckShare();
 
             Section(layout, "SNABBKOMMANDON", "Ctrl/Shift/Alt + tangent · inga Win-kombinationer · Ctrl+Alt kräver Shift (AltGr)");

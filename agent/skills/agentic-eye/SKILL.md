@@ -85,6 +85,9 @@ eye notify "Klart: blocket var rött för att DB12 saknar initialvärde. Se term
 - `--level warn` när något gick fel eller inte gick att göra, annars standard (info).
 - `--vm` behövs inte, `eye` hittar VM:n själv. Får du avslutskod 2 eller en varning om att VM-appen
   är tyst: nämn det i terminalen och gå vidare.
+- Säger `eye` att VM:n är bunden till en annan agent är du inte längre agenten för den VM:n (bevakaren
+  har bytt agent). Skicka då inget dit och läs inget därifrån, inte heller med `--vm`. Säg det i
+  terminalen.
 
 ## Skicka till användaren
 
