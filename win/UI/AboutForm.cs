@@ -7,12 +7,13 @@ namespace AgenticEye.UI
 {
     /// <summary>
     /// Om agentic-eye: krönikan om Ögat skrivs ut tecken för tecken, och pixelögat till vänster följer
-    /// muspekaren. Klick irriterar det. ↑↑↓↓←→←→BA eller HORUS slår på gudläget.
+    /// muspekaren. Klick irriterar det. ↑↑↓↓←→←→BA eller HORUS slår på gudläget, och då blir ögat ett
+    /// Horus-öga, också i huvudfönstret, tills namnet sägs igen. HORHUS får det att rodna.
     /// Allt ritas i formens OnPaint, utan barnkontroller, så att tangenterna når formen.
     /// </summary>
     internal sealed class AboutForm : TerminalForm
     {
-        private enum Kind { Title, Book, Body, Coda, Blank }
+        private enum Kind { Title, Book, Body, Coda, Whisper, Blank }
 
         // Krönikan är på engelska med flit: den högtidliga tonen bär bättre där. Allt annat är på svenska.
         private static readonly (Kind, string)[] Chronicle =
@@ -46,6 +47,36 @@ namespace AgenticEye.UI
             (Kind.Title, "◉"),
         };
 
+        // Längst ner, efter ögat: en antydan om att det finns mer, och ett tack när man har hittat det.
+        private static readonly (Kind, string)[] Riddle =
+        {
+            (Kind.Blank, ""),
+            (Kind.Blank, ""),
+            (Kind.Whisper, "I have a name older than the Wall, older than the Windows, older than the Agent itself."),
+            (Kind.Whisper, "Speak it, mortal, and behold my true face."),
+        };
+
+        private static readonly (Kind, string)[] Answered =
+        {
+            (Kind.Blank, ""),
+            (Kind.Blank, ""),
+            (Kind.Whisper, "Thou knowest my name, and I wear my true face for thee."),
+            (Kind.Whisper, "Speak it again, and I shall hide it."),
+        };
+
+        private static readonly (Kind, string)[] WrongBook =
+        {
+            (Kind.Title, "THE BOOK OF THE WRONG NAME"),
+            (Kind.Blank, ""),
+            (Kind.Book, "AN INTERLUDE"),
+            (Kind.Body, "THOU HAST SPOKEN A NAME. IT IS NOT MINE."),
+            (Kind.Body, "The Eye blushes, crimson upon green. For the name thou hast uttered belongs not to a god but to a house, and a house of a very different kind, where the doors are many, the lamps are red and the questions are few."),
+            (Kind.Body, "Such houses the Eye does not watch. It averts its gaze, as the gods have always done."),
+            (Kind.Body, "There is no god mode here. There is only shame, and it is thine."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "Count the letters, mortal. The true name has five."),
+        };
+
         private static readonly (Kind, string)[] GodBook =
         {
             (Kind.Title, "THE EYE OF HORUS"),
@@ -64,6 +95,10 @@ namespace AgenticEye.UI
         };
 
         private const string Horus = "HORUS";
+        private const string Horhus = "HORHUS";
+
+        /// <summary>Gudläget slogs på eller av. Det sparas, och huvudfönstrets öga följer med.</summary>
+        public event Action<bool>? GodModeChanged;
         private const int TickMs = 15;
         private const int FaceScale = 4;
 
@@ -77,7 +112,7 @@ namespace AgenticEye.UI
         private readonly Font patienceFont = MonoFont(16f, FontStyle.Bold);
         private readonly string version = typeof(AboutForm).Assembly.GetName().Version.ToString(3);
 
-        private (Kind, string)[] book = Chronicle;
+        private (Kind, string)[] book;
         private readonly List<(Kind Kind, string Text, int Height)> lines = new List<(Kind, string, int)>();
         private int wrappedFor = -1;
         private int totalChars;
@@ -93,8 +128,11 @@ namespace AgenticEye.UI
         private DateTime cursorMoved = DateTime.Now;
         private bool blinkOn;
 
-        public AboutForm()
+        public AboutForm(bool godMode = false)
         {
+            eye.GodMode = godMode;
+            eye.Wedjat = godMode;
+            book = ChronicleBook();
             Heading = "AGENTIC-EYE · OM";
             Text = "agentic-eye · om";
             ShowInTaskbar = true;
@@ -133,7 +171,7 @@ namespace AgenticEye.UI
         {
             Kind.Title => titleFont,
             Kind.Book => bookFont,
-            Kind.Coda => codaFont,
+            Kind.Coda or Kind.Whisper => codaFont,
             _ => bodyFont,
         };
 
@@ -142,6 +180,7 @@ namespace AgenticEye.UI
             Kind.Title => eye.GodMode ? Theme.Amber : Theme.Bright,
             Kind.Book => Theme.Main,
             Kind.Coda => Theme.Bright,
+            Kind.Whisper => eye.GodMode ? Theme.Amber : Theme.Dim,
             _ => Theme.Pale,
         };
 
@@ -431,8 +470,13 @@ namespace AgenticEye.UI
             if (key >= Keys.A && key <= Keys.Z)
             {
                 typed = (typed + (char)key);
-                if (typed.Length > Horus.Length) typed = typed.Substring(typed.Length - Horus.Length);
-                if (typed == Horus)
+                if (typed.Length > Horhus.Length) typed = typed.Substring(typed.Length - Horhus.Length);
+                if (typed.EndsWith(Horhus, StringComparison.Ordinal))
+                {
+                    typed = "";
+                    Blush();
+                }
+                else if (typed.EndsWith(Horus, StringComparison.Ordinal))
                 {
                     typed = "";
                     ToggleGod();
@@ -454,9 +498,18 @@ namespace AgenticEye.UI
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        private (Kind, string)[] ChronicleBook()
+        {
+            var all = new List<(Kind, string)>(Chronicle);
+            all.AddRange(eye.GodMode ? Answered : Riddle);
+            return all.ToArray();
+        }
+
         private void ToggleGod()
         {
             eye.GodMode = !eye.GodMode;
+            eye.Wedjat = eye.GodMode;
+            eye.BlushUntil = DateTime.MinValue;
             if (eye.GodMode)
             {
                 flashStart = DateTime.Now;
@@ -464,9 +517,18 @@ namespace AgenticEye.UI
             }
             else
             {
-                Restart(Chronicle);
+                Restart(ChronicleBook());
                 revealed = totalChars;
             }
+            GodModeChanged?.Invoke(eye.GodMode);
+            Invalidate();
+        }
+
+        /// <summary>Fel namn: ögat rodnar och tittar bort medan boken om det skrivs ut.</summary>
+        private void Blush()
+        {
+            eye.BlushUntil = DateTime.Now.AddSeconds(12);
+            Restart(WrongBook);
             Invalidate();
         }
 

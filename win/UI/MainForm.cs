@@ -89,6 +89,17 @@ namespace AgenticEye.UI
             }
         }
 
+        /// <summary>Horus-ögat, belöningen från Om-rutan. Färgen följer fortfarande statusen.</summary>
+        public bool Wedjat
+        {
+            get => eye.Wedjat;
+            set
+            {
+                eye.Wedjat = value;
+                Invalidate();
+            }
+        }
+
         /// <summary>Statusen från värden: ögats färg och raden under det, samma som i tray-menyn.</summary>
         public void ShowStatus(AgentLink state, string line, Color color)
         {
