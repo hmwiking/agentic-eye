@@ -52,7 +52,7 @@ namespace AgenticEye
                 icons[link] = PixelIcon.Create(StatusColor(link));
             }
 
-            main = new MainForm { TopMost = config.MainOnTop };
+            main = new MainForm { TopMost = config.MainOnTop, Wedjat = config.HorusEye };
             var menu = new ContextMenuStrip { Renderer = new TerminalMenuRenderer(), BackColor = Color.Black, ForeColor = Theme.Pale };
             menu.Font = TerminalForm.MonoFont(9.5f);
             menu.Items.Add(new ToolStripMenuItem("Visa ögat", null, (_, _) => main.Reveal()) { Font = TerminalForm.MonoFont(9.5f, FontStyle.Bold) });
@@ -580,7 +580,13 @@ namespace AgenticEye
                 return;
             }
 
-            about = new AboutForm();
+            about = new AboutForm(config.HorusEye);
+            about.GodModeChanged += on =>
+            {
+                config.HorusEye = on;
+                main.Wedjat = on;
+                TrySave();
+            };
             about.FormClosed += (_, _) =>
             {
                 about?.Dispose();
