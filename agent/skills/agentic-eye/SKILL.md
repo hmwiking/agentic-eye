@@ -58,8 +58,9 @@ användaren kopierade.
   Egen ST i ett Lens-block står med sitt eget indrag, ofta längre till vänster än blocket runt om:
   läs strukturen ur nyckelorden, inte ur indraget.
 - **Deklarationer:** `VAR`-block med de lokala variablerna. Rubriken säger vilken enhet och vilket
-  program eller vilken FB de hör till (`Cell_Seq.Cell_Gripper`) och projektet. Ett startvärde 0
-  skrivs inte ut.
+  program eller vilken FB de hör till (`Cell_Seq.Cell_Gripper`) och projektet. Startvärde står
+  som `:= …` och kommentaren som `(* … *)` efter raden. En arraylängd n blir `ARRAY [0..n-1] OF typ`.
+  Kryssad referens i tabellen står som `(* referens *)`.
 - **LAD/FBD:** S7-LUX-XML per nätverk, med titel och kommentar som ST-kommentar före. Logiken är ett
   träd: `CONTACT` (`IsNegated`, `IsFromPowerRail`), `AND`/`OR`, `BOX Name="MOVE|ADD|SUB|…"` med
   `INPARAM`/`OUTPARAM`, `BOXCONTACT` för jämförelser, `MIDLINE Name="P"` för flanker och `ASSIGN`

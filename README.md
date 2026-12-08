@@ -79,8 +79,8 @@ tryck `Ctrl+C` och sedan `Ctrl+Shift+Alt+K`. Agenten får koden som SimaticML-XM
   inte med: kopiera deklarationstabellen också.
 - **LAD/FBD:** markerade element eller hela nätverk, som S7-LUX-XML. Hela nätverk har titel och
   kommentar.
-- **Deklarationstabellen:** markera raderna och kopiera. Den blir `VAR`-block, med programmets
-  sökväg och projekt som rubrik.
+- **Deklarationstabellen:** markera raderna och kopiera. Den blir `VAR`-block med startvärde,
+  arraylängd och kommentar, och med programmets sökväg och projekt som rubrik.
 - Samla som i TIA: låt förhandsvisningen vara öppen och kopiera tabellen, diagrammet och nätverken
   efter varandra.
 
