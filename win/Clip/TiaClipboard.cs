@@ -9,7 +9,7 @@ using System.Xml;
 namespace AgenticEye.Clip
 {
     /// <summary>En kopia ur TIA:s urklipp: formatet, editorn och SimaticML-fragmenten.</summary>
-    internal sealed class TiaContent
+    internal sealed class TiaContent : CodeCopy
     {
         public TiaContent(string format, string editor, List<(string Root, string Xml)> fragments)
         {
@@ -19,14 +19,17 @@ namespace AgenticEye.Clip
             Key = format + "\n" + string.Join("\n", fragments.Select(f => f.Xml));
         }
 
+        public override string Family => "TIA";
+
+        public override string Describe => $"TIA {Editor}, {Fragments.Count} fragment";
+
         public string Format { get; }
 
         public string Editor { get; }
 
         public List<(string Root, string Xml)> Fragments { get; }
 
-        /// <summary>Samma kopia två gånger (Ctrl+C två gånger) ger samma nyckel.</summary>
-        public string Key { get; }
+        public override string Key { get; }
 
         /// <summary>XML-filen till agenten, för bara den här kopian.</summary>
         public string Xml => TiaClipboard.Build(new[] { this }).Xml;
@@ -49,6 +52,7 @@ namespace AgenticEye.Clip
     internal static class TiaClipboard
     {
         public const string FormatPrefix = "Siemens.Simatic.PlcLanguages.";
+        public const string FileName = "tia-clipboard.xml";
 
         /// <summary>Kortare fragment än så här är inte intressanta (och längdprefixet är oftast en slump).</summary>
         private const int MinFragment = 20;
@@ -253,7 +257,7 @@ namespace AgenticEye.Clip
                 }
                 if (names.Count > 0) lines.Add("namn: " + Shorten(string.Join(", ", names), 300));
             }
-            lines.Add($"{fragments.Count} XML-fragment skickas som tia-clipboard.xml · kopiera fler i TIA medan det här fönstret är öppet");
+            lines.Add($"{fragments.Count} XML-fragment skickas som {FileName} · kopiera fler i TIA medan det här fönstret är öppet");
             return string.Join("\n", lines);
         }
 

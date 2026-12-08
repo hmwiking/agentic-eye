@@ -276,10 +276,10 @@ namespace AgenticEye
 
         private void Run(string action)
         {
-            if (preview != null && preview.CollectsTia && (action == "clipboard" || action == "selection"))
+            if (preview != null && preview.CollectsCode && (action == "clipboard" || action == "selection"))
             {
-                // Samlar förhandsvisningen TIA-kod skickar samma snabbkommando allt som samlats.
-                AppLog.Write($"{action}: skickar de samlade TIA-kopiorna");
+                // Samlar förhandsvisningen kod skickar samma snabbkommando allt som samlats.
+                AppLog.Write($"{action}: skickar de samlade kodkopiorna");
                 preview.Submit();
                 return;
             }
@@ -393,9 +393,9 @@ namespace AgenticEye
         /// <summary>Urklipp eller markering: text blir clipboard.txt, en bild clipboard.png, filer bifogas.</summary>
         private void SendContent(string kind, ClipContent content, string emptyMessage)
         {
-            if (content.IsEmpty && content.TiaProblem != null)
+            if (content.IsEmpty && content.CodeProblem != null)
             {
-                ToastForm.Show("TIA Portal", content.TiaProblem, ToastLevel.Warn);
+                ToastForm.Show("TIA Portal", content.CodeProblem, ToastLevel.Warn);
                 return;
             }
 
@@ -408,10 +408,11 @@ namespace AgenticEye
             var (title, process) = Native.ForegroundInfo();
             var message = new OutgoingMessage { Kind = kind, WindowTitle = title, Process = process };
             string? listing = null;
-            if (content.Tia != null)
+            if (content.Code != null)
             {
-                message.Attachments.Add(new Attachment("tia-clipboard.xml", "application/xml", System.Text.Encoding.UTF8.GetBytes(content.Tia.Xml)));
-                listing = content.Tia.Summary;
+                var (name, type, code, summary) = CodeClipboard.Build(new[] { content.Code });
+                message.Attachments.Add(new Attachment(name, type, System.Text.Encoding.UTF8.GetBytes(code)));
+                listing = summary;
             }
             else if (content.Text != null)
             {
@@ -428,7 +429,7 @@ namespace AgenticEye
                 WarnAboutFiles(listing);
             }
 
-            Preview(message, content.Image, listing, content.Tia);
+            Preview(message, content.Image, listing, content.Code);
         }
 
         /// <summary>
@@ -505,7 +506,7 @@ namespace AgenticEye
                 && cls != "TopLevelWindowForOverflowXamlIsland" && cls != "Progman" && cls != "WorkerW";
         }
 
-        private void Preview(OutgoingMessage message, Image? image, string? text, TiaContent? tia = null)
+        private void Preview(OutgoingMessage message, Image? image, string? text, CodeCopy? code = null)
         {
             string? problem = OutboxWriter.Problem(message);
             if (problem != null)
@@ -515,7 +516,7 @@ namespace AgenticEye
                 return;
             }
 
-            preview = new PreviewForm(message, image, text, poller.Current, tia);
+            preview = new PreviewForm(message, image, text, poller.Current, code);
             preview.FormClosed += (_, _) =>
             {
                 var form = preview;

@@ -10,20 +10,20 @@ using System.Windows.Forms;
 
 namespace AgenticEye.Clip
 {
-    /// <summary>Det som låg i urklippet: TIA-kod, text, en bild eller filer (bara en sort åt gången).</summary>
+    /// <summary>Det som låg i urklippet: kod (TIA, SIMOTION), text, en bild eller filer (bara en sort åt gången).</summary>
     internal sealed class ClipContent
     {
         public string? Text { get; set; }
         public Image? Image { get; set; }
         public List<string> Files { get; } = new List<string>();
 
-        /// <summary>Nätverk eller en GRAPH-sekvens kopierad i TIA Portal (se TiaClipboard).</summary>
-        public TiaContent? Tia { get; set; }
+        /// <summary>Kod kopierad i TIA Portal eller SIMOTION SCOUT (se TiaClipboard och SimotionClipboard).</summary>
+        public CodeCopy? Code { get; set; }
 
         /// <summary>TIA lade något i urklippet som inte går att läsa, och varför. Visas i stället för "tomt".</summary>
-        public string? TiaProblem { get; set; }
+        public string? CodeProblem { get; set; }
 
-        public bool IsEmpty => Text == null && Image == null && Files.Count == 0 && Tia == null;
+        public bool IsEmpty => Text == null && Image == null && Files.Count == 0 && Code == null;
     }
 
     /// <summary>
@@ -37,15 +37,15 @@ namespace AgenticEye.Clip
         private const string ExcludeFromHistory = "ExcludeClipboardContentFromMonitorProcessing";
 
         /// <summary>
-        /// I den här ordningen: TIA-kod, filer, bild (också EMF, som ritas om till en bild), text.
-        /// TIA-koden går före eftersom TIA inte lägger något annat användbart bredvid den.
+        /// I den här ordningen: kod (TIA, SIMOTION), filer, bild (också EMF, som ritas om till en bild),
+        /// text. Koden går före eftersom editorerna inte lägger något annat användbart bredvid den.
         /// </summary>
         public static ClipContent Read()
         {
             var content = new ClipContent();
-            content.Tia = ReadTia(out string? problem);
-            content.TiaProblem = problem;
-            if (content.Tia != null) return content;
+            content.Code = ReadCode(out string? problem);
+            content.CodeProblem = problem;
+            if (content.Code != null) return content;
 
             Retry(() =>
             {
@@ -71,25 +71,38 @@ namespace AgenticEye.Clip
                     content.Text = Clipboard.GetText(TextDataFormat.UnicodeText);
                 }
             });
-            if (content.IsEmpty && content.TiaProblem == null) AppLog.Write($"urklipp: inget att skicka, formaten var: {FormatNames()}");
+            if (content.IsEmpty && content.CodeProblem == null) AppLog.Write($"urklipp: inget att skicka, formaten var: {FormatNames()}");
             return content;
         }
 
         /// <summary>
-        /// TIA-kod i urklippet, eller null. problem är satt när TIA lade något i urklippet som inte gick
-        /// att läsa (till exempel krypterade nätverk), annars null.
+        /// Kod i urklippet (TIA Portal eller SIMOTION SCOUT), eller null. problem är satt när TIA lade
+        /// något i urklippet som inte gick att läsa (till exempel krypterade nätverk), annars null.
         /// TIA lägger ibland flera format bredvid varandra (till exempel BlockIdentifier och Network):
         /// det första som ger XML-fragment används.
         /// </summary>
-        public static TiaContent? ReadTia(out string? problem)
+        public static CodeCopy? ReadCode(out string? problem)
         {
             problem = null;
-            var formats = ReadTiaFormats();
+            var all = ReadFormats(name => name.StartsWith(TiaClipboard.FormatPrefix, StringComparison.Ordinal) || SimotionClipboard.IsFormat(name));
+
+            var simotion = new Dictionary<string, byte[]>();
+            foreach (var (format, data) in all)
+            {
+                if (SimotionClipboard.IsFormat(format)) simotion[format] = data;
+            }
+            if (simotion.Count > 0)
+            {
+                var copy = SimotionClipboard.Parse(simotion);
+                AppLog.Write($"urklipp: {string.Join(", ", simotion.Keys)} → " + (copy == null ? "inget läsbart" : copy.Describe));
+                if (copy != null) return copy;
+            }
+
+            var formats = all.FindAll(f => f.Format.StartsWith(TiaClipboard.FormatPrefix, StringComparison.Ordinal));
             foreach (var (format, data) in formats)
             {
                 var tia = TiaClipboard.Parse(format, data);
-                AppLog.Write($"urklipp: {format}, {data.Length} byte → "
-                    + (tia == null ? "inga XML-fragment" : $"{tia.Editor}, {tia.Fragments.Count} fragment"));
+                AppLog.Write($"urklipp: {format}, {data.Length} byte → " + (tia == null ? "inga XML-fragment" : tia.Describe));
                 if (tia != null) return tia;
             }
             if (formats.Count > 0)
@@ -129,10 +142,10 @@ namespace AgenticEye.Clip
         private const int MaxMetafileSide = 8000;
 
         /// <summary>
-        /// Alla format som börjar med "Siemens.Simatic.PlcLanguages.", lästa rått via Win32. .NET:s
-        /// GetData ger bara nollor för de här formaten, därför inte Clipboard-klassen.
+        /// De registrerade format som wanted godtar, lästa rått via Win32. .NET:s GetData ger bara nollor
+        /// för TIA:s format, därför inte Clipboard-klassen.
         /// </summary>
-        private static List<(string Format, byte[] Data)> ReadTiaFormats()
+        private static List<(string Format, byte[] Data)> ReadFormats(Func<string, bool> wanted)
         {
             var found = new List<(string Format, byte[] Data)>();
             WithClipboard(() =>
@@ -144,7 +157,7 @@ namespace AgenticEye.Clip
                     name.Clear();
                     if (Native.GetClipboardFormatName(format, name, name.Capacity) <= 0) continue;
                     string text = name.ToString();
-                    if (!text.StartsWith(TiaClipboard.FormatPrefix, StringComparison.Ordinal)) continue;
+                    if (!wanted(text)) continue;
                     IntPtr handle = Native.GetClipboardData(format);
                     byte[]? data = GlobalBytes(handle);
                     if (data == null)

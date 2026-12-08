@@ -66,11 +66,23 @@ tryck `Ctrl+C` och sedan `Ctrl+Shift+Alt+K`. Agenten får koden som SimaticML-XM
 - **Flera nätverk:** en kopia är det som är markerat i ett nätverk. Låt förhandsvisningen vara öppen (den ligger
   överst) och kopiera nästa nätverk med `Ctrl+C`: det läggs till direkt. Andra
   kopior (ett taggnamn, text) läggs inte till av sig själva: bifoga dem med `Ctrl+V`. `Ctrl+Shift+Alt+K` igen, eller Enter, skickar allt.
-  Urklippet bevakas bara medan förhandsvisningen med TIA-kod är öppen.
+  Urklippet bevakas bara medan förhandsvisningen med kod (TIA eller SCOUT) är öppen.
 - Nätverk i GRAPH-blockens för- och efterinstruktioner lägger TIA **krypterade** i urklippet
   (formatet `…PlcLanguages.Network`). Då kommer en varning: skicka en skärmdump i stället.
 - En kopia i projektträdet innehåller ingen kod, bara en referens.
 - HMI-sidor lägger bara en bild i urklippet (EMF), och den skickas som PNG.
+
+**SIMOTION SCOUT:** samma sak, i MCC, LAD/FBD och deklarationstabellen. Agenten får
+`simotion-clipboard.txt`, ett avsnitt per kopia:
+- **MCC:** ST-koden som SCOUT genererar för blocken, i ordning, med blockens kommentarer och villkoren
+  till `WAITFORCONDITION`. Ett helt program går bra. Programmets namn och VAR-deklarationer följer
+  inte med: kopiera deklarationstabellen också.
+- **LAD/FBD:** markerade element eller hela nätverk, som S7-LUX-XML. Hela nätverk har titel och
+  kommentar.
+- **Deklarationstabellen:** markera raderna och kopiera. Den blir `VAR`-block, med programmets
+  sökväg och projekt som rubrik.
+- Samla som i TIA: låt förhandsvisningen vara öppen och kopiera tabellen, diagrammet och nätverken
+  efter varandra.
 
 Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
 `Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
