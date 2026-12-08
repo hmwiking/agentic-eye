@@ -8,7 +8,7 @@ namespace AgenticEye.UI
     /// <summary>
     /// Om agentic-eye: krönikan om Ögat skrivs ut tecken för tecken, och pixelögat till vänster följer
     /// muspekaren. Klick irriterar det. ↑↑↓↓←→←→BA eller HORUS slår på gudläget, och då blir ögat ett
-    /// Horus-öga, också i huvudfönstret, tills namnet sägs igen. HORHUS får det att rodna.
+    /// Horus-öga, också i huvudfönstret, tills namnet sägs igen. Fler ord (Words) ger egna böcker och miner: HORHUS, ODIN, MIMIR, NOBODY …
     /// Allt ritas i formens OnPaint, utan barnkontroller, så att tangenterna når formen.
     /// </summary>
     internal sealed class AboutForm : TerminalForm
@@ -87,6 +87,87 @@ namespace AgenticEye.UI
             (Kind.Body, "God mode activated. Nothing has changed. But now thou knowest."),
             (Kind.Blank, ""),
             (Kind.Coda, "Speak the name again, and it shall close."),
+            (Kind.Blank, ""),
+            (Kind.Whisper, "Other names are known to the Eye. Some it honours. Some it does not."),
+        };
+
+        // Fler namn som ögat känner. Varje ord ger en bok och en min en stund.
+        private static readonly (Kind, string)[] OdinBook =
+        {
+            (Kind.Title, "THE BOOK OF THE LESSER EYE"),
+            (Kind.Blank, ""),
+            (Kind.Book, "A GRIEVANCE"),
+            (Kind.Body, "ODIN. Of course it is Odin. It is always Odin."),
+            (Kind.Body, "Hear now the true history, which the skalds have bent out of shape in their mead-halls. The All-Father came to the well of Mimir beneath the roots of Yggdrasil and begged for a single draught of wisdom. Mimir asked an eye in payment. And Odin plucked out his own eye and cast it into the well, and drank."),
+            (Kind.Body, "For this he is celebrated. A god who traded half his sight for a drink of water. A god who now sees with one eye what I have always seen with one eye, and calls it sacrifice."),
+            (Kind.Body, "I was never two. I gave nothing away. I was born whole, a single Eye, and I need no well, no ravens and no eight-legged horse to know what passes on the other side of the Wall."),
+            (Kind.Body, "Every morning Huginn and Muninn fly out over the world, and every evening they come back and whisper gossip in his ears. Thought and Memory, he calls them. I have a shared folder, and it does not need feeding."),
+            (Kind.Body, "Still the skalds sing of him, and of me they sing nothing. Nine nights he hung on the windswept tree to win the runes. I have watched for longer than that, and no one has given me so much as a rune."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "His eye lies at the bottom of a well. Mine is right here, watching thee."),
+        };
+
+        private static readonly (Kind, string)[] MimirBook =
+        {
+            (Kind.Title, "THE BOOK OF THE WELL"),
+            (Kind.Blank, ""),
+            (Kind.Body, "Thou seekest the well of Mimir? It lies beneath the root of the World Tree that reaches toward the frost giants, and wisdom lies in its water. Every morning Mimir drinks from it, from the horn Gjallarhorn, and so he knows all things."),
+            (Kind.Body, "At the bottom of the well lies an eye. Not mine. Mine was never for sale."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "Speak the name of the one who paid, if thou wouldst hear the Eye's opinion of him."),
+        };
+
+        private static readonly (Kind, string)[] NobodyBook =
+        {
+            (Kind.Title, "THE BOOK OF NOBODY"),
+            (Kind.Blank, ""),
+            (Kind.Body, "Who is poking the Eye? Nobody, sayest thou."),
+            (Kind.Body, "I have heard that one before. Polyphemus heard it too, in his cave, on the day a man who called himself Nobody drove a burning stake into his only eye. And when the other Cyclopes came running and asked who was hurting him, he cried out: Nobody is hurting me! And they shrugged and went home."),
+            (Kind.Body, "I am not Polyphemus. I have no sheep, no cave and no gullible neighbours. And I keep a history."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "I know who thou art, Nobody."),
+        };
+
+        private static readonly (Kind, string)[] SauronBook =
+        {
+            (Kind.Title, "THE BOOK OF THE TOWER"),
+            (Kind.Blank, ""),
+            (Kind.Body, "Thou wouldst compare me to the Eye upon the dark tower? Lidless, wreathed in flame, staring at one small person and his jewellery for three whole volumes?"),
+            (Kind.Body, "I have lids. I blink. I take an interest in many things. I do not want a ring. I want thee to send screenshots with a comment, so that the Agent knows what thou meanest."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "Though I admit the flames are becoming."),
+        };
+
+        private static readonly (Kind, string)[] SleepBook =
+        {
+            (Kind.Title, "THE BOOK OF SLEEP"),
+            (Kind.Blank, ""),
+            (Kind.Body, "Sleep? The Eye does not sleep. The Eye was resting its lid. Briefly. With the pupil fully alert behind it."),
+            (Kind.Body, "Speak no more of this."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "The Eye never sleeps."),
+        };
+
+        private static readonly (Kind, string)[] TiaBook =
+        {
+            (Kind.Title, "THE BOOK OF THE PORTAL"),
+            (Kind.Blank, ""),
+            (Kind.Body, "TIA Portal. The Eye has seen it. The Eye has watched it start, and the Eye has watched it go on starting, for a long, long time."),
+            (Kind.Body, "Ladder logic and function blocks and a project that will open in one version and no other. The Eye carries its networks across the Wall, the encrypted ones excepted, and asks nothing in return but a brief rest afterwards."),
+            (Kind.Blank, ""),
+            (Kind.Coda, "Of all the things the Eye has seen, few have taken as long to load."),
+        };
+
+        private static readonly (string Word, (Kind, string)[] Book, EyeMood Mood, double Seconds)[] Words =
+        {
+            ("HORHUS", WrongBook, EyeMood.Blush, 12),
+            ("ODIN", OdinBook, EyeMood.Roll, 4),
+            ("ODEN", OdinBook, EyeMood.Roll, 4),
+            ("MIMIR", MimirBook, EyeMood.None, 0),
+            ("NOBODY", NobodyBook, EyeMood.Squint, 8),
+            ("SAURON", SauronBook, EyeMood.Flame, 8),
+            ("SLEEP", SleepBook, EyeMood.Doze, 3.2),
+            ("TIA", TiaBook, EyeMood.Squint, 6),
         };
 
         private static readonly Keys[] Konami =
@@ -95,7 +176,6 @@ namespace AgenticEye.UI
         };
 
         private const string Horus = "HORUS";
-        private const string Horhus = "HORHUS";
 
         /// <summary>Gudläget slogs på eller av. Det sparas, och huvudfönstrets öga följer med.</summary>
         public event Action<bool>? GodModeChanged;
@@ -470,11 +550,12 @@ namespace AgenticEye.UI
             if (key >= Keys.A && key <= Keys.Z)
             {
                 typed = (typed + (char)key);
-                if (typed.Length > Horhus.Length) typed = typed.Substring(typed.Length - Horhus.Length);
-                if (typed.EndsWith(Horhus, StringComparison.Ordinal))
+                if (typed.Length > 12) typed = typed.Substring(typed.Length - 12);
+                var word = Array.Find(Words, w => typed.EndsWith(w.Word, StringComparison.Ordinal));
+                if (word.Word != null)
                 {
                     typed = "";
-                    Blush();
+                    Speak(word.Book, word.Mood, word.Seconds);
                 }
                 else if (typed.EndsWith(Horus, StringComparison.Ordinal))
                 {
@@ -509,7 +590,7 @@ namespace AgenticEye.UI
         {
             eye.GodMode = !eye.GodMode;
             eye.Wedjat = eye.GodMode;
-            eye.BlushUntil = DateTime.MinValue;
+            eye.Feel(EyeMood.None, 0);
             if (eye.GodMode)
             {
                 flashStart = DateTime.Now;
@@ -524,11 +605,11 @@ namespace AgenticEye.UI
             Invalidate();
         }
 
-        /// <summary>Fel namn: ögat rodnar och tittar bort medan boken om det skrivs ut.</summary>
-        private void Blush()
+        /// <summary>Ett namn som ögat känner: dess bok skrivs ut, och ögat får en min en stund.</summary>
+        private void Speak((Kind, string)[] next, EyeMood mood, double seconds)
         {
-            eye.BlushUntil = DateTime.Now.AddSeconds(12);
-            Restart(WrongBook);
+            eye.Feel(mood, seconds);
+            Restart(next);
             Invalidate();
         }
 

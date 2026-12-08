@@ -10,6 +10,9 @@ namespace AgenticEye.UI
     /// och läker. I gudläget lyser det i bärnsten. Som Horus-öga (Wedjat) är ögat mindre och får
     /// ögonbryn, kajalstreck, droppe och spiral. Rodnar det tittar det bort från pekaren.
     /// </summary>
+    /// <summary>En min som ögat har en stund, efter ett ord i Om-rutan.</summary>
+    internal enum EyeMood { None, Blush, Roll, Flame, Squint, Doze }
+
     internal sealed class PixelEye
     {
         public const int Width = 32, Height = 24;
@@ -62,6 +65,7 @@ namespace AgenticEye.UI
         };
 
         private static readonly Color Blush = Color.FromArgb(0xFF, 0x5F, 0x87);
+        private static readonly Color Fire = Color.FromArgb(0xFF, 0x5F, 0x00);
 
         private static readonly Color Sclera = Color.FromArgb(0x0C, 0x1C, 0x0C);
         private static readonly Color Vein = Color.FromArgb(0xC0, 0x10, 0x10);
@@ -93,10 +97,26 @@ namespace AgenticEye.UI
         /// <summary>Ritas som Horus-öga: belöningen för att ha sagt namnet.</summary>
         public bool Wedjat { get; set; }
 
-        /// <summary>Rodnar och tittar bort till hit.</summary>
-        public DateTime BlushUntil { get; set; }
+        private EyeMood mood;
+        private DateTime moodStart, moodUntil;
+        /// <summary>Minen just nu (None när tiden har gått ut) och hur länge den har pågått.</summary>
+        private EyeMood feeling;
+        private double feltMs;
+        private bool blushing => feeling == EyeMood.Blush;
 
-        private bool blushing;
+        /// <summary>Ögat får en min i så här många sekunder. None tar bort den.</summary>
+        public void Feel(EyeMood next, double seconds)
+        {
+            mood = next;
+            moodStart = DateTime.Now;
+            moodUntil = moodStart.AddSeconds(seconds);
+        }
+
+        private void Sense(DateTime now)
+        {
+            feeling = now < moodUntil ? mood : EyeMood.None;
+            feltMs = (now - moodStart).TotalMilliseconds;
+        }
 
         /// <summary>Håller musknappen nere över ögat.</summary>
         public bool Holding { get; set; }
@@ -148,9 +168,9 @@ namespace AgenticEye.UI
                 wander = (random.Next(-6, 7), random.Next(-2, 3));
                 nextWander = now.AddMilliseconds(700 + random.Next(1500));
             }
-            blushing = now < BlushUntil;
+            Sense(now);
             var (ox, oy) = Pupil();
-            string next = $"{ox},{oy},{(int)(Closed(now) * 24)},{Damage},{GodMode},{Wedjat},{blushing},{Glaring(now)},{Tint.ToArgb()}";
+            string next = $"{ox},{oy},{(int)(Closed(now) * 24)},{Damage},{GodMode},{Wedjat},{feeling},{Glaring(now)},{Tint.ToArgb()}";
             if (next == key) return false;
             key = next;
             return true;
@@ -167,6 +187,9 @@ namespace AgenticEye.UI
             if (Glaring(now)) closed = Math.Max(closed, 0.5);
             double blink = (now - blinkStart).TotalMilliseconds;
             if (blink < 180) closed = Math.Max(closed, 1 - Math.Abs(blink - 90) / 90);
+            if (feeling == EyeMood.Squint) closed = Math.Max(closed, 0.5);
+            // Somnar sakta och slår upp ögat igen: det sov inte, det vilade locket.
+            if (feeling == EyeMood.Doze && feltMs < 3000) closed = Math.Max(closed, Math.Min(feltMs / 3000, 0.95));
             return closed;
         }
 
@@ -182,6 +205,13 @@ namespace AgenticEye.UI
                 int away = Toward is Point p && p.X > 0 ? -1 : 1;
                 return ((int)(away * shape.ReachX), (int)Math.Round(shape.ReachY));
             }
+            // Himlar med ögat: från vänster upp till toppen, stannar där en stund och går ner till höger.
+            if (feeling == EyeMood.Roll)
+            {
+                double phase = feltMs < 500 ? feltMs / 1000 : feltMs < 2500 ? 0.5 : Math.Min(0.5 + (feltMs - 2500) / 1000, 1);
+                double angle = Math.PI * (1 - phase);
+                return ((int)Math.Round(Math.Cos(angle) * shape.ReachX), (int)Math.Round(-Math.Sin(angle) * (shape.ReachY + 1.5)));
+            }
             if (Toward is not Point t)
             {
                 var (wx, wy) = wander;
@@ -196,12 +226,14 @@ namespace AgenticEye.UI
         /// <summary>Pixlarna, rad för rad. Color.Empty är genomskinligt.</summary>
         public Color[,] Render(DateTime now)
         {
+            Sense(now);
             var pixels = new Color[Width, Height];
             var shape = Current;
             double closed = Closed(now);
             bool glare = Glaring(now);
             bool tinted = !Tint.IsEmpty && !GodMode;
-            Color outline = GodMode ? Theme.Amber : tinted ? Tint : IsClosed ? Theme.Dim : Theme.Main;
+            bool flame = feeling == EyeMood.Flame;
+            Color outline = flame ? Fire : GodMode ? Theme.Amber : tinted ? Tint : IsClosed ? Theme.Dim : Theme.Main;
 
             // Ögonlocken som två bågar: det övre sjunker ner mot det nedre när ögat sluts.
             int from = (int)shape.Left, to = (int)shape.Right;
@@ -248,8 +280,8 @@ namespace AgenticEye.UI
             // Iris och pupill, bara där ögat är öppet.
             var (ox, oy) = Pupil();
             double cx = shape.Middle + ox, cy = shape.CenterY + 0.5 + oy;
-            Color ring = blushing ? Blush : GodMode ? Theme.Amber : glare ? Theme.Red : tinted ? Tint : Theme.Bright;
-            Color iris = GodMode ? AmberDim : glare ? Color.FromArgb(0x60, 0x00, 0x00)
+            Color ring = blushing ? Blush : flame ? Theme.Red : GodMode ? Theme.Amber : glare ? Theme.Red : tinted ? Tint : Theme.Bright;
+            Color iris = flame ? Fire : GodMode ? AmberDim : glare ? Color.FromArgb(0x60, 0x00, 0x00)
                 : tinted ? Color.FromArgb(Tint.R / 2, Tint.G / 2, Tint.B / 2) : Theme.Dim;
             for (int x = 0; x < Width; x++)
             {
@@ -258,13 +290,14 @@ namespace AgenticEye.UI
                     if (!inside[x, y]) continue;
                     double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
                     double d = Math.Sqrt(dx * dx + dy * dy);
-                    if (d <= (glare ? 1.6 : 2.4) * shape.Scale) pixels[x, y] = Color.Black;
+                    // I lågorna blir pupillen en smal springa.
+                    if (flame ? Math.Abs(dx) < 0.9 && Math.Abs(dy) < 4.2 * shape.Scale : d <= (glare ? 1.6 : 2.4) * shape.Scale) pixels[x, y] = Color.Black;
                     else if (d <= 4.2 * shape.Scale) pixels[x, y] = iris;
                     else if (d <= 5.4 * shape.Scale) pixels[x, y] = ring;
                 }
             }
             int hx = (int)Math.Floor(cx - 2), hy = (int)Math.Floor(cy - 2);
-            if (hx >= 0 && hx < Width && hy >= 0 && hy < Height && inside[hx, hy])
+            if (hx >= 0 && hx < Width && hy >= 0 && hy < Height && inside[hx, hy] && !flame)
             {
                 pixels[hx, hy] = GodMode ? AmberPale : Theme.Pale;
             }
