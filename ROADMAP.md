@@ -52,6 +52,13 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   **Openness hålls utanför verktyget med flit:** beroendet av TIA-versionen (Siemens.Engineering.dll
   per version, behörighetsgrupp, godkännande) hör inte hemma här. EMF i urklippet ritas om till PNG (HMI-sidor, Visio).
   Provat i appen i VM:n med LAD-element och flera kopior. Inte provat: FBD, HMI-EMF i appen.
+- [x] **SIMOTION SCOUT från urklippet**: MCC (`MCC_ObjectModel`: den genererade ST-koden per block
+  och villkoren), LAD/FBD (`KOP-FUP editor CF`: hela nätverk med titel och kommentar,
+  `CF_LUX_XML`: element) och deklarationstabellen (`DeclTabParameter` och `CF_SYMBOL`) blir
+  `simotion-clipboard.txt`. Samlas i förhandsvisningen som TIA-kod. Provat mot dumpar under .NET 8
+  (ett helt MCC-program, 764 block, på 0,4 s) och i appen i VM:n (LAD-nätverk, MCC och två
+  deklarationstabeller samlade i ett meddelande). Inte provat: FBD, ST-källor, variabler med
+  kommentar och startvärde, å, ä och ö.
 - [x] **Ctrl+V i förhandsvisningen** bifogar bild, filer eller TIA-kod ur urklippet. Text klistras i
   kommentaren som vanligt, `Ctrl+Shift+V` bifogar den som `clipboard.txt`.
 - [x] **Skript och körbara filer**: appen varnar när de bifogas, `eye read` märker dem, skillen
