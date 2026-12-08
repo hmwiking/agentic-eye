@@ -69,6 +69,17 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   går igenom.
 - [x] **`agentic-eye-watch purge`**: tar bort lästa och utgångna meddelanden på värden, aldrig olästa.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
+- [ ] **Kod tillbaka till SCOUT**: agenten lägger SCOUT:s egna format i urklippet, så att det går
+  att klistra in direkt i editorn (till exempel `eye clip --simotion-decl FIL`). Prova först i VM:n
+  med ett PowerShell-skript som lägger tillbaka en dump, innan något byggs:
+  - deklarationstabellen (`DeclTabParameter`, med `CF_SYMBOL`): troligt, ren text med sju rader per
+    variabel och inga id:n
+  - LAD/FBD (`CF_LUX_XML`): kanske, XML utan projekt-id:n, men SCOUT lade också `CF_LUX_CONDITION3`
+    (en OLE-referens) bredvid, och den kan krävas
+  - MCC (`MCC_ObjectModel`): knappast, binär objektmodell med GUID:er och block-id:n
+  - TIA: nej, BinaryFormatter och krypterade nätverk
+
+  ST går redan i dag: `eye clip` med text, inklistrad i en ST-källa eller ett Lens-block.
 - [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
   nycklar utan att användaren godkänner det. Gäller bara agentsessionen. Se README, "Regler för agenten".
