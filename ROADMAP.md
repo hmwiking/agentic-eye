@@ -2,7 +2,7 @@
 
 ## v1: klar (på `main` sedan 2026-12-06)
 
-Testat på Windows 11 (dockur/windows via xfreerdp3).
+Testat på Windows 10 och 11.
 
 - [x] Fas 0: skelett, protokoll (`PROTOCOL.md`) och bygge av net48 på Linux
 - [x] Fas 1: bevakaren med banner, agentväljaren med namnbyte, `eye read/list/status`
@@ -15,7 +15,7 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 
 ## Kvar i v1
 
-- [ ] Testpass på **Windows 10** (checklistan i planen: skalning, flera skärmar, markering i TIA,
+- [x] Testpass på **Windows 10** (checklistan i planen: skalning, flera skärmar, markering i TIA,
   Notepad, Excel och Utforskaren, en andra instans, saknad mapp)
 - [ ] **systemd-enheten** (`host/systemd/agentic-eye@.service`) är oprovad: går herdr att nå från en
   användartjänst?
