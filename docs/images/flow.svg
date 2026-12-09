@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="280" viewBox="0 0 960 280" role="img" aria-label="Flödet: appen i Windows-VM:n skriver till den delade mappen, bevakaren på Linux-värden kontrollerar och väcker agenten med en fast prompt, och agenten svarar med eye via den delade mappen">
+<style>text{font-family:Consolas,"DejaVu Sans Mono",Menlo,monospace}</style>
+<pattern id="scan" width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#00ff00" opacity="0.04"/></pattern>
+<rect x="0.5" y="0.5" width="959" height="279" rx="10" fill="#050a05" stroke="#005f00"/>
+<text x="20" y="24" font-size="12" fill="#00af00" letter-spacing="1">SÅ FUNGERAR DET</text>
+<rect x="12" y="40" width="188" height="228" rx="6" fill="none" stroke="#005f00" stroke-dasharray="4 3"/>
+<text x="24" y="58" font-size="11" fill="#008700" letter-spacing="1">WINDOWS-VM</text>
+<rect x="28" y="70" width="148" height="170" rx="3" fill="#0a170a" stroke="#00d700"/>
+<text x="102.0" y="141.0" text-anchor="middle" font-size="22" fill="#00ff00">◉</text>
+<text x="102.0" y="159.0" text-anchor="middle" font-size="13" fill="#00ff00">agentic-eye.exe</text>
+<text x="102.0" y="177.0" text-anchor="middle" font-size="11" fill="#008700" font-style="italic">systemfältet</text>
+<rect x="330" y="70" width="130" height="170" rx="3" fill="#0a170a" stroke="#008700"/>
+<text x="395.0" y="150.0" text-anchor="middle" font-size="13" fill="#00ff00">DELAD MAPP</text>
+<text x="395.0" y="168.0" text-anchor="middle" font-size="11" fill="#008700" font-style="italic">Samba eller hgfs</text>
+<text x="395" y="114" text-anchor="middle" font-size="12" fill="#afffaf">to-agent/</text>
+<text x="395" y="204" text-anchor="middle" font-size="12" fill="#afffaf">to-user/</text>
+<rect x="530" y="40" width="418" height="228" rx="6" fill="none" stroke="#005f00" stroke-dasharray="4 3"/>
+<text x="542" y="58" font-size="11" fill="#008700" letter-spacing="1">LINUX-VÄRD</text>
+<rect x="556" y="88" width="150" height="44" rx="3" fill="#0a170a" stroke="#00d700"/>
+<text x="631.0" y="114.0" text-anchor="middle" font-size="13" fill="#00ff00">agentic-eye-watch</text>
+<rect x="556" y="178" width="150" height="44" rx="3" fill="#0a170a" stroke="#00d700"/>
+<text x="631.0" y="204.0" text-anchor="middle" font-size="13" fill="#00ff00">eye</text>
+<rect x="836" y="70" width="94" height="170" rx="3" fill="#0a170a" stroke="#00d700"/>
+<text x="883.0" y="141.0" text-anchor="middle" font-size="14" fill="#00ff00">agent</text>
+<text x="883.0" y="159.0" text-anchor="middle" font-size="11" fill="#008700" font-style="italic">Claude Code</text>
+<text x="883.0" y="177.0" text-anchor="middle" font-size="11" fill="#008700" font-style="italic">i herdr</text>
+<path id="u1" d="M176,110 L322,110" stroke="#008700" stroke-width="1.5" fill="none"/>
+<path d="M330,110 L321,105.5 L321,114.5 Z" fill="#00d700"/>
+<text x="253.0" y="86" text-anchor="middle" font-size="11" fill="#afffaf">skärmdump · urklipp</text>
+<text x="253.0" y="100" text-anchor="middle" font-size="11" fill="#afffaf">markering · kod</text>
+<circle r="2.5" fill="#00ff00"><animateMotion dur="2.4s" repeatCount="indefinite" begin="0s"><mpath href="#u1"/></animateMotion></circle>
+<path id="u2" d="M460,110 L548,110" stroke="#008700" stroke-width="1.5" fill="none"/>
+<path d="M556,110 L547,105.5 L547,114.5 Z" fill="#00d700"/>
+<text x="508.0" y="100" text-anchor="middle" font-size="11" fill="#afffaf">kontrollerar</text>
+<circle r="2.5" fill="#00ff00"><animateMotion dur="2.4s" repeatCount="indefinite" begin="0s"><mpath href="#u2"/></animateMotion></circle>
+<path id="u3" d="M706,110 L828,110" stroke="#008700" stroke-width="1.5" fill="none"/>
+<path d="M836,110 L827,105.5 L827,114.5 Z" fill="#00d700"/>
+<text x="771.0" y="100" text-anchor="middle" font-size="11" fill="#afffaf">fast prompt</text>
+<circle r="2.5" fill="#00ff00"><animateMotion dur="2.4s" repeatCount="indefinite" begin="0s"><mpath href="#u3"/></animateMotion></circle>
+<path id="d1" d="M836,200 L714,200" stroke="#008700" stroke-width="1.5" fill="none"/>
+<path d="M706,200 L715,195.5 L715,204.5 Z" fill="#00d700"/>
+<text x="771.0" y="218" text-anchor="middle" font-size="11" fill="#afffaf">read · clip</text>
+<text x="771.0" y="232" text-anchor="middle" font-size="11" fill="#afffaf">notify · ask</text>
+<circle r="2.5" fill="#00ff00"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.2s"><mpath href="#d1"/></animateMotion></circle>
+<path id="d2" d="M556,200 L468,200" stroke="#008700" stroke-width="1.5" fill="none"/>
+<path d="M460,200 L469,195.5 L469,204.5 Z" fill="#00d700"/>
+<text x="508.0" y="218" text-anchor="middle" font-size="11" fill="#afffaf">kommandon</text>
+<circle r="2.5" fill="#00ff00"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.2s"><mpath href="#d2"/></animateMotion></circle>
+<path id="d3" d="M330,200 L184,200" stroke="#008700" stroke-width="1.5" fill="none"/>
+<path d="M176,200 L185,195.5 L185,204.5 Z" fill="#00d700"/>
+<text x="253.0" y="218" text-anchor="middle" font-size="11" fill="#afffaf">notis · urklipp</text>
+<text x="253.0" y="232" text-anchor="middle" font-size="11" fill="#afffaf">fråga · filer</text>
+<circle r="2.5" fill="#00ff00"><animateMotion dur="2.4s" repeatCount="indefinite" begin="1.2s"><mpath href="#d3"/></animateMotion></circle>
+<rect x="1" y="1" width="958" height="278" rx="9" fill="url(#scan)"/>
+</svg>

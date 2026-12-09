@@ -24,25 +24,9 @@ Linux-värden. agentic-eye låter dig skicka skärmdumpar, urklipp, markerad tex
 SIMOTION SCOUT och korta meddelanden till agenten med ett snabbkommando. Agenten kan i sin tur lägga
 text, bilder och filer i ditt urklipp, visa notiser och ställa frågor.
 
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"background": "#050a05", "primaryColor": "#0a170a", "primaryTextColor": "#afffaf", "primaryBorderColor": "#00d700", "lineColor": "#00af00", "secondaryColor": "#050a05", "tertiaryColor": "#050a05", "clusterBkg": "#050a05", "clusterBorder": "#005f00", "edgeLabelBackground": "#050a05", "fontFamily": "monospace"}}}%%
-flowchart LR
-  subgraph VM["Windows-VM"]
-    app["◉ agentic-eye.exe<br/><i>systemfältet</i>"]
-  end
-  share[("delad mapp<br/>to-agent/ · to-user/")]
-  subgraph HOST["Linux-värd"]
-    watch["agentic-eye-watch"]
-    agent["agent<br/><i>Claude Code i herdr</i>"]
-    eye["eye"]
-  end
-  app -- "skärmdump · urklipp · kod" --> share
-  share -- "kontrollerar och kopierar" --> watch
-  watch -- "fast prompt" --> agent
-  agent -- "read · clip · notify · ask" --> eye
-  eye -- "kommandon" --> share
-  share -- "notis · urklipp · fråga" --> app
-```
+<p align="center">
+  <img src="docs/images/flow.svg" alt="Flödet: appen i VM:n skriver till den delade mappen, bevakaren kontrollerar och väcker agenten med en fast prompt, och agenten svarar med eye via den delade mappen" width="960">
+</p>
 
 > [!IMPORTANT]
 > Innehåll från VM:n når aldrig agentens prompt. Agenten väcks med en fast text ur värdens
