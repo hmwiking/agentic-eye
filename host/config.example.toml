@@ -6,8 +6,9 @@
 # Använd en egen rot per VM.
 share = "/mnt/hgfs/Claude/agentic-eye"
 
-# Texten som väcker agenten. Innehåll från VM:n hamnar aldrig här.
-# prompt = '[agentic-eye] Användaren har skickat något från VM:n. Kör "eye read" och följ skillen agentic-eye.'
+# Texten som väcker agenten. Innehåll från VM:n hamnar aldrig här. {vm} blir VM:ns namn (ur den här
+# filens namn), så att agenten vet vem som väckte den när flera VM:ar delar samma agent.
+# prompt = '[agentic-eye] Användaren har skickat något från VM:n {vm}. Kör "eye read --vm {vm}" och följ skillen agentic-eye.'
 
 # max_wait = 600      # sekunder ett meddelande får vänta på att agenten blir ledig
 # poll = 2.0          # sekunder mellan varven (hgfs ger inga filhändelser)

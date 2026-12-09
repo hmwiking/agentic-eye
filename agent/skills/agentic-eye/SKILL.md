@@ -11,7 +11,9 @@ meddelanden till dig med agentic-eye. En prompt som börjar med `[agentic-eye]` 
 
 ## Läsa
 
-1. Kör `eye read`. Kommandot visar alla olästa meddelanden och markerar dem som lästa.
+1. Kör kommandot som prompten anger, till exempel `eye read --vm dev`. Det visar alla olästa
+   meddelanden från den VM:n och markerar dem som lästa. `eye read` utan `--vm` läser alla VM:ar
+   som är bundna till dig, var och en under sin egen rubrik ("från VM:n …").
    - `eye read --peek` visar meddelandena utan att markera dem.
    - `eye list` visar en översikt, och `eye status` visar om bevakaren och VM-appen kör.
 2. Bilder visas som absoluta sökvägar. Öppna dem med Read för att se dem.
@@ -84,8 +86,13 @@ eye notify "Klart: blocket var rött för att DB12 saknar initialvärde. Se term
 - Ska användaren klistra in något i VM:n: lägg det i urklippet med `eye clip` och säg det i notisen.
 - Behöver du fråga något: använd `eye ask` (nästa avsnitt) i stället för en notis.
 - `--level warn` när något gick fel eller inte gick att göra, annars standard (info).
-- `--vm` behövs inte, `eye` hittar VM:n själv. Får du avslutskod 2 eller en varning om att VM-appen
-  är tyst: nämn det i terminalen och gå vidare.
+- Med en VM behövs inte `--vm`, `eye` hittar VM:n själv. Får du avslutskod 2 eller en varning om
+  att VM-appen är tyst: nämn det i terminalen och gå vidare.
+- **Flera VM:ar kan dela dig som agent**, till exempel en testmiljö och en fullständig miljö som
+  körs samtidigt. Då vägrar `eye notify`, `clip` och `ask` utan `--vm`. Svara alltid till den VM som
+  meddelandet kom från: prompten ("från VM:n dev") och rubriken i `eye read` säger vilken. Blanda
+  aldrig ihop dem: nämn inte innehåll från den ena VM:n i den andra, och lägg aldrig något i den
+  ena VM:ns urklipp för att den andra frågade. Säg i terminalen vilken VM ett svar gäller.
 - Säger `eye` att VM:n är bunden till en annan agent är du inte längre agenten för den VM:n (bevakaren
   har bytt agent). Skicka då inget dit och läs inget därifrån, inte heller med `--vm`. Säg det i
   terminalen.
