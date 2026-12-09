@@ -38,8 +38,10 @@ TO_USER = "to-user"
 STATUS_PREFIX = "status-"
 VM_STATUS = "vm.json"
 
-DEFAULT_PROMPT = ('[agentic-eye] Användaren har skickat något från VM:n. '
-                  'Kör "eye read" och följ skillen agentic-eye.')
+# {vm} byts mot VM:ns namn ur värdens konfiguration (VM_RE: a-z, 0-9 och -), aldrig mot något från VM:n.
+# Då vet agenten vem som väckte den när flera VM:ar delar samma agent.
+DEFAULT_PROMPT = ('[agentic-eye] Användaren har skickat något från VM:n {vm}. '
+                  'Kör "eye read --vm {vm}" och följ skillen agentic-eye.')
 
 
 class ProtocolError(Exception):
@@ -126,6 +128,11 @@ class Config:
     keep_days: int = 14
     rules: str = "strict"
     limits: Limits = field(default_factory=Limits)
+
+    @property
+    def wake_prompt(self):
+        """Prompttexten som agenten väcks med, med VM:ns namn i stället för {vm}."""
+        return self.prompt.replace("{vm}", self.vm)
 
 
 VM_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")

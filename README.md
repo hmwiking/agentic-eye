@@ -161,9 +161,13 @@ ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`
 Hantera VM:ar:
 - `agentic-eye-watch vms` listar dem, med delad mapp och om bevakaren kör.
 - `agentic-eye-watch init` lägger till en. **Varje VM har en egen delad mapp och en egen bevakare,
-  bunden till en egen agent.** Två agenter på samma värd betyder två VM:ar, till exempel
+  bunden till en agent.** Två agenter på samma värd betyder två VM:ar, till exempel
   `/mnt/hgfs/Claude/agentic-eye-tia20` och `/mnt/hgfs/Claude/agentic-eye-tia21`. `init` och `edit`
   vägrar en mapp som en annan VM redan använder.
+- **Två VM:ar kan dela en agent**, till exempel en testmiljö och en fullständig miljö samtidigt: välj
+  samma agent i båda bevakarna. Prompten säger vilken VM som väckte agenten (`{vm}` i `prompt`), och
+  `eye read` utan `--vm` läser alla VM:ar som är bundna till agenten, var för sig. `eye notify`,
+  `clip` och `ask` kräver då `--vm`, så att ett svar aldrig hamnar i fel VM.
 - `agentic-eye-watch edit <vm>` byter delad mapp. Övriga inställningar ändras direkt i filen.
 - `agentic-eye-watch remove <vm>` tar bort konfigurationen, och om du vill de mottagna meddelandena.
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.

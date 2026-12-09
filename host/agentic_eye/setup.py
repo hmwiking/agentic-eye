@@ -21,7 +21,8 @@ TEMPLATE = """\
 
 share = {share}
 
-# prompt = '[agentic-eye] Användaren har skickat något från VM:n. Kör "eye read" och följ skillen agentic-eye.'
+# {{vm}} blir VM:ns namn, så att agenten vet vem som väckte den när flera VM:ar delar samma agent.
+# prompt = '[agentic-eye] Användaren har skickat något från VM:n {{vm}}. Kör "eye read --vm {{vm}}" och följ skillen agentic-eye.'
 # max_wait = 600
 # receipt_days = 7
 # keep_days = 14
