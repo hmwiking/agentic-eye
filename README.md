@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-00d700?style=flat-square&labelColor=0a170a"> <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET%20Framework-4.8-00d700?style=flat-square&labelColor=0a170a"> <img alt="Python 3.11+ · bara stdlib" src="https://img.shields.io/badge/Python-3.11%2B%20%C2%B7%20bara%20stdlib-00d700?style=flat-square&labelColor=0a170a"> <img alt="agent Claude Code i herdr" src="https://img.shields.io/badge/agent-Claude%20Code%20i%20herdr-00d700?style=flat-square&labelColor=0a170a"> <img alt="status v1" src="https://img.shields.io/badge/status-v1-00d700?style=flat-square&labelColor=0a170a">
+  <img alt="Windows 10 och 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-00d700?style=flat-square&labelColor=0a170a"> <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET%20Framework-4.8-00d700?style=flat-square&labelColor=0a170a"> <img alt="Python 3.11+ · bara stdlib" src="https://img.shields.io/badge/Python-3.11%2B%20%C2%B7%20bara%20stdlib-00d700?style=flat-square&labelColor=0a170a"> <img alt="agent Claude Code i herdr" src="https://img.shields.io/badge/agent-Claude%20Code%20i%20herdr-00d700?style=flat-square&labelColor=0a170a"> <img alt="status v1" src="https://img.shields.io/badge/status-v1-00d700?style=flat-square&labelColor=0a170a">
 </p>
 
 > *In the beginning, before the first clipboard was copied and the first screenshot taken, the
@@ -47,8 +47,6 @@ flowchart LR
 > [!IMPORTANT]
 > Innehåll från VM:n når aldrig agentens prompt. Agenten väcks med en fast text ur värdens
 > konfiguration och läser själv det du skickat, märkt som data. Se [Säkerhet](#säkerhet).
-
-Status: v1 fungerar på Windows 11 (Windows 10 är inte testat än).
 
 <details>
 <summary><b>Innehåll</b></summary>
