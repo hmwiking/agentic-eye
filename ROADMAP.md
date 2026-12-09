@@ -2,7 +2,7 @@
 
 ## v1: klar (på `main` sedan 2026-12-06)
 
-Testat på Windows 11 (dockur/windows via xfreerdp3).
+Testat på Windows 10 och 11.
 
 - [x] Fas 0: skelett, protokoll (`PROTOCOL.md`) och bygge av net48 på Linux
 - [x] Fas 1: bevakaren med banner, agentväljaren med namnbyte, `eye read/list/status`
@@ -15,7 +15,7 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 
 ## Kvar i v1
 
-- [ ] Testpass på **Windows 10** (checklistan i planen: skalning, flera skärmar, markering i TIA,
+- [x] Testpass på **Windows 10** (checklistan i planen: skalning, flera skärmar, markering i TIA,
   Notepad, Excel och Utforskaren, en andra instans, saknad mapp)
 - [ ] **systemd-enheten** (`host/systemd/agentic-eye@.service`) är oprovad: går herdr att nå från en
   användartjänst?
@@ -57,8 +57,9 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
   `CF_LUX_XML`: element) och deklarationstabellen (`DeclTabParameter` och `CF_SYMBOL`) blir
   `simotion-clipboard.txt`. Samlas i förhandsvisningen som TIA-kod. Provat mot dumpar under .NET 8
   (ett helt MCC-program, 764 block, på 0,4 s) och i appen i VM:n (LAD-nätverk, MCC och två
-  deklarationstabeller samlade i ett meddelande). Inte provat: FBD, ST-källor, variabler med
-  kommentar och startvärde, å, ä och ö.
+  deklarationstabeller samlade i ett meddelande). Deklarationstabellens sju fält är namn,
+  variabeltyp, datatyp, referens, arraylängd, startvärde och kommentar (provat med en handskriven
+  tabell inklistrad i SCOUT). Inte provat: FBD, ST-källor.
 - [x] **Ctrl+V i förhandsvisningen** bifogar bild, filer eller TIA-kod ur urklippet. Text klistras i
   kommentaren som vanligt, `Ctrl+Shift+V` bifogar den som `clipboard.txt`.
 - [x] **Skript och körbara filer**: appen varnar när de bifogas, `eye read` märker dem, skillen
@@ -70,13 +71,16 @@ Testat på Windows 11 (dockur/windows via xfreerdp3).
 - [x] **`agentic-eye-watch purge`**: tar bort lästa och utgångna meddelanden på värden, aldrig olästa.
 - [ ] **Filer åt båda hållen**: `eye send FIL… [--to downloads]` utan att gå via urklippet.
 - [ ] **Kod tillbaka till SCOUT**: agenten lägger SCOUT:s egna format i urklippet, så att det går
-  att klistra in direkt i editorn (till exempel `eye clip --simotion-decl FIL`). Prova först i VM:n
-  med ett PowerShell-skript som lägger tillbaka en dump, innan något byggs:
-  - deklarationstabellen (`DeclTabParameter`, med `CF_SYMBOL`): troligt, ren text med sju rader per
-    variabel och inga id:n
-  - LAD/FBD (`CF_LUX_XML`): kanske, XML utan projekt-id:n, men SCOUT lade också `CF_LUX_CONDITION3`
-    (en OLE-referens) bredvid, och den kan krävas
-  - MCC (`MCC_ObjectModel`): knappast, binär objektmodell med GUID:er och block-id:n
+  att klistra in direkt i editorn (till exempel `eye clip --simotion-decl FIL`). Provat 2026-12-08 i
+  VM:n med ett PowerShell-skript som lägger formaten rått i urklippet från en annan process
+  (`RegisterClipboardFormat` och `SetClipboardData`):
+  - deklarationstabellen (`DeclTabParameter`): fungerar, både uppspelad och handskriven (startvärde,
+    arraylängd, kommentar, å, ä och ö). `CF_SYMBOL` behövs inte. Texten är ANSI (cp1252).
+  - LAD/FBD-element (`CF_LUX_XML`): fungerar, ensamt, utan `CF_LUX_CONDITION3`. Elementen hamnar
+    vid markören i ett nätverk. Operander som inte är deklarerade blir röda.
+  - hela LAD/FBD-nätverk (`KOP-FUP editor CF (c) Thethe`): fungerar, flera nätverk på en gång.
+  - MCC (`MCC_ObjectModel`): nej. 100 block gav "Unable to execute action", ett enda block fick
+    SCOUT att krascha. Prova inte igen utan att spara projektet först.
   - TIA: nej, BinaryFormatter och krypterade nätverk
 
   ST går redan i dag: `eye clip` med text, inklistrad i en ST-källa eller ett Lens-block.

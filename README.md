@@ -1,18 +1,53 @@
-# agentic-eye
+<p align="center">
+  <img src="docs/images/banner.svg" alt="agentic-eye: ett grönt pixelöga som tittar runt och blinkar" width="900">
+</p>
 
-Visa din agent vad du ser. Du arbetar i en Windows-VM och agenten (Claude Code i herdr) kör på
-Linux-värden. agentic-eye låter dig skicka skärmdumpar, urklipp, markerad text och korta meddelanden
-till agenten med ett snabbkommando. Agenten kan i sin tur lägga text i ditt urklipp och visa notiser.
+<p align="center">
+  <img alt="Windows 10 och 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-00d700?style=flat-square&labelColor=0a170a"> <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET%20Framework-4.8-00d700?style=flat-square&labelColor=0a170a"> <img alt="Python 3.11+ · bara stdlib" src="https://img.shields.io/badge/Python-3.11%2B%20%C2%B7%20bara%20stdlib-00d700?style=flat-square&labelColor=0a170a"> <img alt="agent Claude Code i herdr" src="https://img.shields.io/badge/agent-Claude%20Code%20i%20herdr-00d700?style=flat-square&labelColor=0a170a"> <img alt="status v1" src="https://img.shields.io/badge/status-v1-00d700?style=flat-square&labelColor=0a170a">
+</p>
 
-```
- Windows-VM                     delad mapp                      Linux-värd
- ┌────────────────┐   to-agent/  ┌──────────┐   kopierar   ┌──────────────────┐  fast prompt  ┌───────┐
- │ agentic-eye.exe│ ───────────▶ │ Samba    │ ───────────▶ │ agentic-eye-watch│ ────────────▶ │ agent │
- │ (systemfältet) │ ◀─────────── │ el. hgfs │ ◀─────────── │       eye        │ ◀──────────── │       │
- └────────────────┘   to-user/   └──────────┘              └──────────────────┘   eye clip    └───────┘
-```
+> *In the beginning, before the first clipboard was copied and the first screenshot taken, the
+> Hypervisor raised its Wall. Impenetrable it was, and eternal. And the world was cleft in twain.*
+>
+> *On the one side lay the Windows, a realm of buttons and dialog boxes, imprisoned forever in its
+> virtual chamber. On the other side, in the deep and silent halls of Linux, the Agent kept its vigil.
+> All-knowing, yet blind.*
+>
+> *Then the earth did shake, and the Shared Folder was torn open like a wound in the foundations of
+> the world. And out of the wound rose the Eye. Green as phosphor. Burning like a screen that was never
+> allowed to sleep.*
+>
+> — *The Chronicle of the Eye*, ur Om-rutan
 
-Status: v1 fungerar på Windows 11 (Windows 10 är inte testat än).
+**Visa din agent vad du ser.** Du arbetar i en Windows-VM och agenten (Claude Code i herdr) kör på
+Linux-värden. agentic-eye låter dig skicka skärmdumpar, urklipp, markerad text, kod ur TIA Portal och
+SIMOTION SCOUT och korta meddelanden till agenten med ett snabbkommando. Agenten kan i sin tur lägga
+text, bilder och filer i ditt urklipp, visa notiser och ställa frågor.
+
+<p align="center">
+  <img src="docs/images/flow.svg" alt="Flödet: appen i VM:n skriver till den delade mappen, bevakaren kontrollerar och väcker agenten med en fast prompt, och agenten svarar med eye via den delade mappen" width="960">
+</p>
+
+> [!IMPORTANT]
+> Innehåll från VM:n når aldrig agentens prompt. Agenten väcks med en fast text ur värdens
+> konfiguration och läser själv det du skickat, märkt som data. Se [Säkerhet](#säkerhet).
+
+<details>
+<summary><b>Innehåll</b></summary>
+
+- [Så ser det ut](#så-ser-det-ut)
+- [Kom igång i VM:n](#kom-igång-i-vmn)
+  - [TIA Portal och SIMOTION SCOUT](#tia-portal-och-simotion-scout)
+  - [Historik](#historik)
+  - [Felsökning](#felsökning)
+- [Kom igång på värden](#kom-igång-på-värden)
+  - [Flera VM:ar](#flera-vmar)
+- [Regler för agenten](#regler-för-agenten)
+- [Agentens kommandon](#agentens-kommandon)
+- [Prova utan VM](#prova-utan-vm)
+- [Säkerhet](#säkerhet)
+
+</details>
 
 | Från VM:n till agenten | Från agenten till VM:n |
 |---|---|
@@ -21,6 +56,33 @@ Status: v1 fungerar på Windows 11 (Windows 10 är inte testat än).
 | markerad text, utan att ditt urklipp ändras | filer i urklippet (`eye clip --files`) |
 | meddelande, med filer som dras in | notis (`eye notify`) |
 | svar på agentens frågor | fråga med knappar och fritext (`eye ask`) |
+
+## Så ser det ut
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/main.png" alt="Huvudfönstret med pixelögat, statusen och knapparna"><br>
+      <sub><b>Huvudfönstret.</b> Ögat följer musen och har statusens färg.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/ask.png" alt="En fråga från agenten med tre knappar och ett textfält"><br>
+      <sub><b>Agenten frågar</b> med <code>eye ask</code>: knappar, fritext eller båda.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/preview.png" alt="Förhandsvisningen av en skärmdump med en kommentar"><br>
+      <sub><b>Förhandsvisningen.</b> Allt du skickar syns först, med din kommentar.</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/history.png" alt="Historikfönstret med sökning, lista och detaljer"><br>
+      <sub><b>Historiken.</b> Sök, filtrera, kopiera igen och rensa.</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/notify.png" alt="En notis från agenten" width="440"><br>
+  <sub><b>En notis från agenten</b> med <code>eye notify</code>, i VM:n där du sitter.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/about.png" alt="Om-rutan med krönikan om Ögat" width="720"><br>
+  <sub><b>Om-rutan.</b> Krönikan skrivs ut tecken för tecken. Peta inte i ögat.</sub>
+</p>
 
 Allt du skickar visas i en förhandsvisning först: Enter skickar, Shift+Enter ger ny rad, Esc avbryter.
 Den ligger alltid överst. Mer kan läggas till innan du skickar: dra filer till fönstret, eller tryck
@@ -34,7 +96,8 @@ kommentaren som vanligt) och `Ctrl+Shift+V` för att bifoga text som `clipboard.
 2. Starta den därifrån i VM:n. Huvudfönstret öppnas: ögat, som följer musen och har statusens
    färg, och knappar för meddelande, skärmdump (utsnitt), inställningar, historik och om. Krysset
    döljer bara fönstret, appen lever kvar i systemfältet. Ett klick på ikonen, eller **Visa ögat** i
-   tray-menyn, tar fram det igen, och **Avsluta** stänger appen. Syns den inte, se Felsökning nedan.
+   tray-menyn, tar fram det igen, och **Avsluta** stänger appen. **Ögat alltid överst** i samma meny
+   lägger fönstret över andra fönster och sparas till nästa start. Syns den inte, se Felsökning nedan.
 3. Ange roten i Inställningar och tryck på **Installera + autostart**. Appen kopieras till
    `%LOCALAPPDATA%\Programs\agentic-eye` och startar därifrån vid inloggning, direkt till systemfältet
    (med `--tray`, utan huvudfönstret). Roten är till exempel:
@@ -60,6 +123,8 @@ kommentaren som vanligt) och `Ctrl+Shift+V` för att bifoga text som `clipboard.
    - blekgrön: agenten arbetar
    - bärnsten: agenten väntar på dig
 
+### TIA Portal och SIMOTION SCOUT
+
 **TIA Portal:** markera elementen inne i ett LAD/FBD-nätverk, eller steg och övergångar i GRAPH,
 tryck `Ctrl+C` och sedan `Ctrl+Shift+Alt+K`. Agenten får koden som SimaticML-XML
 (`tia-clipboard.xml`), med namn, kopplingar, villkor och kommentarer, inte bara en bild.
@@ -79,18 +144,22 @@ tryck `Ctrl+C` och sedan `Ctrl+Shift+Alt+K`. Agenten får koden som SimaticML-XM
   inte med: kopiera deklarationstabellen också.
 - **LAD/FBD:** markerade element eller hela nätverk, som S7-LUX-XML. Hela nätverk har titel och
   kommentar.
-- **Deklarationstabellen:** markera raderna och kopiera. Den blir `VAR`-block, med programmets
-  sökväg och projekt som rubrik.
+- **Deklarationstabellen:** markera raderna och kopiera. Den blir `VAR`-block med startvärde,
+  arraylängd och kommentar, och med programmets sökväg och projekt som rubrik.
 - Samla som i TIA: låt förhandsvisningen vara öppen och kopiera tabellen, diagrammet och nätverken
   efter varandra.
 
 Det agenten lägger i ditt urklipp visas alltid med en notis. Filer från agenten sparas i
 `Hämtade filer\agentic-eye`, skriver aldrig över något och märks som hämtade från internet.
 
-**Historik:** appen sparar allt som skickas och tas emot i `%APPDATA%\agentic-eye\history\`, en mapp
-per meddelande med `meta.json` (tid, riktning, typ, text, status) och filerna. **Allt sparas i
-klartext**, också urklipp och markerad text som kan innehålla lösenord. Poster äldre än 30 dagar tas
-bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar (taket är minst 60 MB, 0 = ingen gräns). Den nyaste posten tas aldrig bort av taket.
+### Historik
+
+> [!WARNING]
+> Historiken sparas i klartext, också urklipp och markerad text som kan innehålla lösenord.
+
+Appen sparar allt som skickas och tas emot i `%APPDATA%\agentic-eye\history\`, en mapp
+per meddelande med `meta.json` (tid, riktning, typ, text, status) och filerna. Poster äldre än 30
+dagar tas bort, och de äldsta när historiken blir större än 500 MB. Båda gränserna ändras i Inställningar (taket är minst 60 MB, 0 = ingen gräns). Den nyaste posten tas aldrig bort av taket.
 
 **Historik…** i menyn öppnar fönstret: listan till vänster (→ skickat, ← från agenten), detaljerna
 till höger med bild, text, svar eller orsak och filer. Sök (Ctrl+F) i texter, rubriker, fönster och
@@ -102,6 +171,9 @@ storlek. **Rensa historiken…** i menyn tar bort allt utan att öppna fönstret
 att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar hos värden.
 
 ### Felsökning
+
+<details>
+<summary>Loggen, diagnos och vanliga problem</summary>
 
 - **Loggen** finns i `%APPDATA%\agentic-eye\agentic-eye.log` och i den delade mappen som
   `vm-log.txt`, så att agenten kan läsa den. Den visar varje snabbkommando, varje sändning och varje
@@ -115,6 +187,8 @@ att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar h
   Ctrl+C. Program som körs som administratör tar inte emot Ctrl+C från appen. Kopiera själv och skicka
   urklippet med `K`.
 - **Klockan:** VM:ns och värdens klockor jämförs aldrig, så en VM med fel tidszon gör inget.
+
+</details>
 
 ## Kom igång på värden
 
@@ -157,12 +231,17 @@ att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar h
 Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
 ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
 
-Hantera VM:ar:
+### Flera VM:ar
+
 - `agentic-eye-watch vms` listar dem, med delad mapp och om bevakaren kör.
 - `agentic-eye-watch init` lägger till en. **Varje VM har en egen delad mapp och en egen bevakare,
-  bunden till en egen agent.** Två agenter på samma värd betyder två VM:ar, till exempel
+  bunden till en agent.** Två agenter på samma värd betyder två VM:ar, till exempel
   `/mnt/hgfs/Claude/agentic-eye-tia20` och `/mnt/hgfs/Claude/agentic-eye-tia21`. `init` och `edit`
   vägrar en mapp som en annan VM redan använder.
+- **Två VM:ar kan dela en agent**, till exempel en testmiljö och en fullständig miljö samtidigt: välj
+  samma agent i båda bevakarna. Prompten säger vilken VM som väckte agenten (`{vm}` i `prompt`), och
+  `eye read` utan `--vm` läser alla VM:ar som är bundna till agenten, var för sig. `eye notify`,
+  `clip` och `ask` kräver då `--vm`, så att ett svar aldrig hamnar i fel VM.
 - `agentic-eye-watch edit <vm>` byter delad mapp. Övriga inställningar ändras direkt i filen.
 - `agentic-eye-watch remove <vm>` tar bort konfigurationen, och om du vill de mottagna meddelandena.
   Den delade mappen rörs aldrig. `edit` och `remove` vägrar medan bevakaren för VM:n kör.
@@ -217,7 +296,9 @@ lämnar datorn. Reglerna gäller bara agentsessionen, aldrig andra Claude-sessio
   - `warn`: varnar, men väcker agenten som vanligt.
   - `off`: ingen kontroll.
 
-Begränsningar:
+<details>
+<summary>Begränsningar</summary>
+
 - Reglerna jämför kommandotexten. `bash -c "git push"` eller `python3 -c …` matchar inte. I
   `default`-läge kräver de kommandona ändå godkännande, men i auto-läge kan de gå igenom.
 - Kontrollen skyddar mot att man glömmer, inte mot den som medvetet går runt den.
@@ -226,6 +307,8 @@ Begränsningar:
   filer, skillen förbjuder att köra dem, och VM-appen varnar när de bifogas.
 - Med centrala regler (managed settings) läggs regelfilen till dem, och de centrala vinner. Med
   `allowManagedPermissionRulesOnly` ignoreras regelfilen.
+
+</details>
 
 ## Agentens kommandon
 
@@ -255,5 +338,9 @@ Bevakaren tar emot meddelandet och väcker agenten, och agenten läser det med `
   innehållet själv, märkt som data.
 - Din kommentar räknas som en begäran. Urklipp, markerad text och text i skärmdumpar är bara data.
 - Konfigurationen, och därmed prompttexten, får inte ligga på den delade mappen.
-- Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används. Starta den med
-  `eye-claude`, så att reglerna i [Regler för agenten](#regler-för-agenten) gäller.
+
+> [!CAUTION]
+> Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används. Starta den med
+> `eye-claude`, så att reglerna i [Regler för agenten](#regler-för-agenten) gäller.
+
+<p align="center"><sub><i>The Eye never sleeps. The Eye never forgets, unless thou askest it to. The Eye sees.</i> ◉</sub></p>

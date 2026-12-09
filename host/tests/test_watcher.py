@@ -134,7 +134,7 @@ class WakeTests(Base):
         prompts = self.prompts()
         self.assertEqual(len(prompts), 1)
         self.assertEqual(prompts[0][0], "w:p1")
-        self.assertEqual(prompts[0][1], p.DEFAULT_PROMPT)
+        self.assertEqual(prompts[0][1], p.DEFAULT_PROMPT.replace("{vm}", "tia20"))
         self.assertNotIn("SECRET", json.dumps(prompts))
         self.assertNotIn("rm -rf", json.dumps(prompts))
 
@@ -662,6 +662,147 @@ class EyeTests(Base):
     def test_never_guesses_vm(self):
         with self.assertRaises(SystemExit):
             self.run_eye("status", env={"HERDR_PANE_ID": "nope"})
+
+
+class SharedAgentTests(Base):
+    """
+    Två VM:ar som delar en agent (samma herdr-pane): agenten ska veta vem som väckte den, kunna läsa
+    från båda, och aldrig skicka ett svar till fel VM.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.share2 = self.root / "mnt" / "share2"
+        for d in (self.share2 / p.TO_AGENT, self.share2 / p.TO_USER):
+            d.mkdir(parents=True)
+        (self.conf_dir / "dev.toml").write_text(f'share = "{self.share2}"\n', encoding="utf-8")
+        self.config2 = p.load_config("dev")
+
+    def watcher2(self):
+        return Watcher(self.config2, Log(io.StringIO(), color=False), pane_id="w:p1")
+
+    def run_eye(self, *args, env=None):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HERDR_PANE_ID": "w:p1", **(env or {})}), mock.patch("sys.stdout", out):
+            code = cli.main(list(args))
+        return code, out.getvalue()
+
+    def both_bound(self):
+        """Båda bevakarna har pollat och skrivit sin bindning till w:p1 i state.json."""
+        self.watcher().poll()
+        self.watcher2().poll()
+        for vm in ("tia20", "dev"):
+            state = json.loads((self.state / vm / "state.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["agent"]["pane"], "w:p1")
+
+    def commands(self, share):
+        return sorted((share / p.TO_USER).glob("*.cmd"))
+
+    def test_wake_prompt_names_the_vm_that_woke(self):
+        self.send(comment="från tia20")
+        p.write_message(self.share2, "note", "från dev", [])
+        self.watcher().poll()
+        # Agenten arbetar efter första väckningen: den andra bevakaren väntar tills den är ledig.
+        self.watcher2().poll()
+        self.assertEqual(len(self.prompts()), 1)
+        self.set_status("idle")
+        self.watcher2().poll()
+        prompts = [entry[1] for entry in self.prompts()]
+        self.assertEqual(len(prompts), 2)
+        self.assertIn('"eye read --vm tia20"', prompts[0])
+        self.assertIn("VM:n tia20.", prompts[0])
+        self.assertIn('"eye read --vm dev"', prompts[1])
+        self.assertNotIn("{vm}", json.dumps(prompts))
+        # Bara VM:ns namn ur värdens konfiguration, aldrig något från meddelandena.
+        self.assertNotIn("från", " ".join(prompts).replace("från VM:n", ""))
+
+    def test_custom_prompt_gets_vm_name_only_where_asked(self):
+        self.write_config('prompt = "[x] titta i {vm} nu"\n')
+        self.assertEqual(self.config.wake_prompt, "[x] titta i tia20 nu")
+        self.write_config('prompt = "[x] titta nu"\n')
+        self.assertEqual(self.config.wake_prompt, "[x] titta nu")
+
+    def test_read_without_vm_reads_each_vm_under_its_own_heading(self):
+        id1 = self.send(comment="tia20 frågar")
+        id2 = p.write_message(self.share2, "note", "dev frågar", [])
+        self.both_bound()
+        code, out = self.run_eye("read")
+        self.assertEqual(code, 0)
+        # Ett avsnitt per VM, var och en med sin egen rubrik och bara sina egna meddelanden.
+        sections = {}
+        for part in out.split("═══ agentic-eye · ")[1:]:
+            vm = part.split("från VM:n ", 1)[1].split(" ", 1)[0]
+            sections[vm] = part
+        self.assertEqual(sorted(sections), ["dev", "tia20"])
+        self.assertIn("> tia20 frågar", sections["tia20"])
+        self.assertNotIn("dev frågar", sections["tia20"])
+        self.assertIn("> dev frågar", sections["dev"])
+        self.assertNotIn("tia20 frågar", sections["dev"])
+        # Kvittot går till den VM som skickade, och meddelandet läses i rätt VM:s tillstånd.
+        self.assertEqual(self.receipts(), [f"{id1}.read"])
+        self.assertEqual(sorted(f.name for f in (self.share2 / p.TO_AGENT).iterdir()), [f"{id2}.read"])
+        self.assertTrue((self.state / "tia20" / "read" / id1).is_dir())
+        self.assertTrue((self.state / "dev" / "read" / id2).is_dir())
+        _, again = self.run_eye("read")
+        self.assertIn("tia20: inga olästa", again)
+        self.assertIn("dev: inga olästa", again)
+
+    def test_read_with_vm_reads_only_that_vm(self):
+        id1 = self.send(comment="tia20 frågar")
+        p.write_message(self.share2, "note", "dev frågar", [])
+        self.both_bound()
+        _, out = self.run_eye("read", "--vm", "dev")
+        self.assertIn("> dev frågar", out)
+        self.assertNotIn("tia20", out)
+        self.assertTrue((self.state / "tia20" / "inbox" / id1).is_dir())
+
+    def test_replies_never_guess_which_vm(self):
+        self.both_bound()
+        for args in (("notify", "hej"), ("clip", "text"), ("ask", "ja?", "--choice", "Ja")):
+            with self.assertRaises(SystemExit) as e:
+                self.run_eye(*args)
+            self.assertIn("flera VM:ar delar den här agenten", str(e.exception))
+        self.assertEqual(self.commands(self.share), [])
+        self.assertEqual(self.commands(self.share2), [])
+
+    def test_reply_goes_only_to_the_named_vm(self):
+        self.both_bound()
+        code, _ = self.run_eye("notify", "till dev", "--vm", "dev")
+        self.assertEqual(code, 0)
+        code, _ = self.run_eye("--vm", "tia20", "clip", "till tia20")
+        self.assertEqual(code, 0)
+        to_dev, to_tia = self.commands(self.share2), self.commands(self.share)
+        self.assertEqual(len(to_dev), 1)
+        self.assertEqual(len(to_tia), 1)
+        self.assertIn("till dev", to_dev[0].read_text(encoding="utf-8"))
+        self.assertNotIn("till tia20", to_dev[0].read_text(encoding="utf-8"))
+        self.assertIn("till tia20", to_tia[0].read_text(encoding="utf-8"))
+
+    def test_other_agent_still_shut_out_of_both(self):
+        self.send(comment="hemligt")
+        p.write_message(self.share2, "note", "också hemligt", [])
+        self.both_bound()
+        # Panen w:p9 är inte bunden till någon VM: utan --vm vet eye inte vilken, och med --vm vägrar det.
+        with self.assertRaises(SystemExit):
+            self.run_eye("read", env={"HERDR_PANE_ID": "w:p9"})
+        for vm in ("tia20", "dev"):
+            with self.assertRaises(SystemExit) as e:
+                self.run_eye("read", "--vm", vm, env={"HERDR_PANE_ID": "w:p9"})
+            self.assertIn("bunden till", str(e.exception))
+        self.assertEqual(len(list((self.state / "tia20" / "inbox").iterdir())), 1)
+        self.assertEqual(len(list((self.state / "dev" / "inbox").iterdir())), 1)
+
+    def test_one_vm_moved_to_another_agent_is_not_read_here(self):
+        self.send(comment="tia20 frågar")
+        p.write_message(self.share2, "note", "dev frågar", [])
+        self.both_bound()
+        # dev binds om till en annan agent: panen w:p1 läser då bara tia20, utan --vm.
+        state = json.loads((self.state / "dev" / "state.json").read_text(encoding="utf-8"))
+        state["agent"]["pane"] = "w:p2"
+        (self.state / "dev" / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        _, out = self.run_eye("read")
+        self.assertIn("tia20 frågar", out)
+        self.assertNotIn("dev", out)
 
 
 class EyeHelpers(Base):

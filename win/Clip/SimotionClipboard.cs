@@ -336,13 +336,15 @@ namespace AgenticEye.Clip
         private static SimotionContent? ParseDeclarations(byte[] data, byte[]? symbols)
         {
             var fields = Ansi.GetString(data).TrimEnd('\0').Replace("\r\n", "\n").Split('\n');
-            var variables = new List<(string Name, string Section, string Type, string Initial, string Extra)>();
-            for (int i = 0; i + 3 < fields.Length; i += 7)
+            // Sju fält per variabel, som kolumnerna i SCOUT: namn, variabeltyp (VAR, VAR_INPUT …),
+            // datatyp, referens (0 eller 1), arraylängd, startvärde och kommentar.
+            var variables = new List<(string Name, string Section, string Type, bool Reference, string Length, string Initial, string Comment)>();
+            for (int i = 0; i + 2 < fields.Length; i += 7)
             {
                 string name = fields[i].Trim();
                 if (name.Length == 0) break;
-                var extra = fields.Skip(i + 4).Take(3).Select(f => f.Trim()).Where(f => f.Length > 0);
-                variables.Add((name, fields[i + 1].Trim(), fields[i + 2].Trim(), fields[i + 3].Trim(), string.Join(" | ", extra)));
+                string Field(int k) => i + k < fields.Length ? fields[i + k].Trim() : "";
+                variables.Add((name, Field(1), Field(2), Field(3) == "1", Field(4), Field(5), Field(6)));
             }
             if (variables.Count == 0) return null;
 
@@ -369,10 +371,13 @@ namespace AgenticEye.Clip
                     // Typen kan ha biblioteket som kommentar: "fb_x (* Bibliotek *)". Den ska stå efter ';'.
                     var typed = Regex.Match(v.Type, @"^(.*?)\s*(\(\*.*\*\))?$");
                     string type = typed.Groups[1].Value;
-                    string initial = v.Initial.Length > 0 && v.Initial != "0" ? $" := {v.Initial}" : "";
+                    if (int.TryParse(v.Length, out int length) && length > 0) type = $"ARRAY [0..{length - 1}] OF {type}";
+                    else if (v.Length.Length > 0) type = $"ARRAY [{v.Length}] OF {type}";
+                    string initial = v.Initial.Length > 0 ? $" := {v.Initial}" : "";
                     var notes = new List<string>();
+                    if (v.Reference) notes.Add("referens");
                     if (typed.Groups[2].Success) notes.Add(typed.Groups[2].Value.Trim('(', ')', '*', ' '));
-                    if (v.Extra.Length > 0) notes.Add(v.Extra);
+                    if (v.Comment.Length > 0) notes.Add(v.Comment);
                     string note = notes.Count > 0 ? $"  (* {Comment(string.Join(" · ", notes))} *)" : "";
                     body.Append($"    {v.Name.PadRight(width)} : {type}{initial};{note}\n");
                 }

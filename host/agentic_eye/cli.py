@@ -8,7 +8,9 @@
   eye ask FRÅGA [--choice A --choice B] [--free] [--wait S]          fråga användaren i VM:n
 
 VM:n väljs med --vm, annars $EYE_VM, annars den VM vars bevakare är bunden till den här herdr-panen
-($HERDR_PANE_ID). eye gissar aldrig. I en herdr-pane vägrar read, clip, notify och ask om VM:ns
+($HERDR_PANE_ID). eye gissar aldrig. Är flera VM:ar bundna till panen (en agent för två VM:ar) läser
+read, list och status från alla, var för sig, medan clip, notify och ask kräver --vm: svaret ska till
+den VM som meddelandet kom från. I en herdr-pane vägrar read, clip, notify och ask om VM:ns
 bevakare är bunden till en annan pane, också med --vm: bara den bundna agenten pratar med VM:n.
 """
 import argparse
@@ -24,11 +26,15 @@ from . import protocol as p
 INLINE_TEXT = 4096
 
 
-def resolve_vm(explicit):
+def resolve_vms(explicit, many=False):
+    """
+    VM:arna ett kommando gäller. Med many=False (clip, notify, ask) måste det vara exakt en: är flera
+    VM:ar bundna till panen vägrar eye i stället för att välja, så att ett svar aldrig hamnar i fel VM.
+    """
     if explicit:
-        return explicit
+        return [explicit]
     if os.environ.get("EYE_VM"):
-        return os.environ["EYE_VM"]
+        return [os.environ["EYE_VM"]]
     pane = os.environ.get("HERDR_PANE_ID")
     if pane:
         matches = []
@@ -37,12 +43,13 @@ def resolve_vm(explicit):
                 state = json.loads((p.state_dir(vm) / "state.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if (state.get("agent") or {}).get("pane") == pane:
+            if isinstance(state, dict) and (state.get("agent") or {}).get("pane") == pane:
                 matches.append(vm)
-        if len(matches) == 1:
-            return matches[0]
+        if len(matches) == 1 or (matches and many):
+            return matches
         if len(matches) > 1:
-            raise SystemExit(f"eye: flera VM:ar är bundna till pane {pane} ({', '.join(matches)}), ange --vm")
+            raise SystemExit(f"eye: flera VM:ar delar den här agenten ({', '.join(matches)}). Ange --vm: "
+                             "svara till den VM som meddelandet kom från (rubriken i eye read).")
     raise SystemExit("eye: vet inte vilken VM. Ange --vm eller EYE_VM, eller kör i panen som bevakaren är "
                      f"bunden till. Konfigurerade: {', '.join(p.list_vms()) or 'inga'}")
 
@@ -425,16 +432,22 @@ def main(argv=None):
         command.add_argument("--wait", type=int, default=0, metavar="S", help="vänta högst S sekunder på kvitto")
         command.add_argument("--ttl", type=int, default=600, help="sekunder kommandot gäller (standard 600)")
     args = parser.parse_args(argv)
+    commands = {"read": cmd_read, "list": cmd_list, "status": cmd_status, "clip": cmd_clip, "notify": cmd_notify,
+                "ask": cmd_ask}
+    vms = resolve_vms(args.vm, many=args.command in ("read", "list", "status"))
     try:
-        config = p.load_config(resolve_vm(args.vm))
+        configs = [p.load_config(vm) for vm in vms]
     except (ValueError, OSError) as e:
         print(f"eye: {e}", file=sys.stderr)
         return 1
-    commands = {"read": cmd_read, "list": cmd_list, "status": cmd_status, "clip": cmd_clip, "notify": cmd_notify,
-                "ask": cmd_ask}
-    if args.command in ("read", "clip", "notify", "ask"):
-        check_binding(config)
-    return commands[args.command](config, args)
+    result = 0
+    for i, config in enumerate(configs):
+        if i:
+            print()
+        if args.command in ("read", "clip", "notify", "ask"):
+            check_binding(config)
+        result = commands[args.command](config, args) or result
+    return result
 
 
 if __name__ == "__main__":

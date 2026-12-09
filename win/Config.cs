@@ -42,6 +42,12 @@ namespace AgenticEye
 
         public bool ShownWelcome { get; set; }
 
+        /// <summary>Huvudfönstret (ögat) ligger över andra fönster. Inställningar, historik och Om följer med.</summary>
+        public bool MainOnTop { get; set; }
+
+        /// <summary>Gudläget från Om-rutan: ögat är ett Horus-öga, också i huvudfönstret.</summary>
+        public bool HorusEye { get; set; }
+
         /// <summary>Historiken: poster äldre än så här många dagar tas bort. 0 = ingen gräns.</summary>
         public int HistoryDays { get; set; } = 30;
 
@@ -68,6 +74,8 @@ namespace AgenticEye
                 var obj = Json.ParseObject(File.ReadAllText(FilePath, Encoding.UTF8));
                 config.SharePath = obj.Str("sharePath") ?? config.SharePath;
                 config.ShownWelcome = obj.TryGetValue("shownWelcome", out object? welcome) && welcome is true;
+                config.MainOnTop = obj.TryGetValue("mainOnTop", out object? onTop) && onTop is true;
+                config.HorusEye = obj.TryGetValue("horusEye", out object? horus) && horus is true;
                 if (obj.TryGetValue("historyDays", out object? days) && days is double d && d >= 0) config.HistoryDays = (int)d;
                 if (obj.TryGetValue("historyMegabytes", out object? mb) && mb is double m && m >= 0) config.HistoryMegabytes = m == 0 ? 0 : Math.Max(MinHistoryMegabytes, (int)m);
                 var hotkeys = obj.Obj("hotkeys");
@@ -106,6 +114,8 @@ namespace AgenticEye
                 ["sharePath"] = SharePath,
                 ["hotkeys"] = hotkeys,
                 ["shownWelcome"] = ShownWelcome,
+                ["mainOnTop"] = MainOnTop,
+                ["horusEye"] = HorusEye,
                 ["historyDays"] = HistoryDays,
                 ["historyMegabytes"] = HistoryMegabytes,
             };

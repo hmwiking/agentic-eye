@@ -318,7 +318,7 @@ class Watcher:
                 meta["woken"] = True
                 self.save_meta(folder, meta)
             try:
-                herdr.prompt(agent.pane_id, self.config.prompt)
+                herdr.prompt(agent.pane_id, self.config.wake_prompt)
             except herdr.HerdrError as e:
                 attempts = max(meta.get("attempts", 0) for _, meta in pending) + 1
                 if "agent_prompt_stalled" in str(e) and attempts < 3:
