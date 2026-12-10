@@ -16,6 +16,8 @@ namespace AgenticEye.UI
         private readonly TextBox? freeText;
         private readonly Label countdown;
         private readonly Label questionLabel;
+        private readonly Panel questionPanel;
+        private readonly FlowLayoutPanel buttons;
         private readonly TableLayoutPanel layout;
         private readonly bool hasChoices;
         private readonly Timer tick = new Timer { Interval = 1000 };
@@ -37,11 +39,6 @@ namespace AgenticEye.UI
             KeyPreview = true;
             deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
 
-            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            int width = Math.Min(560, area.Width - 40);
-            Size = new Size(width, allowFree ? 330 : 230);
-            Location = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
-
             hasChoices = choices.Count > 0;
             layout = new TableLayoutPanel
             {
@@ -53,15 +50,24 @@ namespace AgenticEye.UI
             // Kolumnen följer fönstrets bredd. Utan stilen växer den till det bredaste innehållet, och
             // då hamnar textrutan och raden längst ner utanför fönstret.
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            // Frågans höjd sätts i FitQuestion, så att en lång fråga aldrig trycker ut knapparna.
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
 
             questionLabel = MakeLabel("> " + question, Theme.Bright, 11f, FontStyle.Bold);
-            questionLabel.Margin = new Padding(0, 4, 0, 10);
-            layout.Controls.Add(questionLabel, 0, 0);
+            questionLabel.Location = Point.Empty;
+            questionPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 4, 0, QuestionGap),
+            };
+            questionPanel.Controls.Add(questionLabel);
+            layout.Controls.Add(questionPanel, 0, 0);
 
             if (allowFree)
             {
@@ -72,7 +78,7 @@ namespace AgenticEye.UI
                 layout.Controls.Add(freeText, 0, 1);
             }
 
-            var buttons = new FlowLayoutPanel
+            buttons = new FlowLayoutPanel
             {
                 AutoSize = true,
                 Dock = DockStyle.Fill,
@@ -110,15 +116,66 @@ namespace AgenticEye.UI
             tick.Start();
         }
 
+        private const int QuestionGap = 10;
+
+        /// <summary>Fönstret blir så högt som frågan kräver, men ryms alltid på skärmen.</summary>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            int maxHeight = (int)(area.Height * 0.85);
+            Width = Math.Min(560, area.Width - 40);
+            FitQuestion();
+
+            int line = questionLabel.Font.Height;
+            int chrome = Height - layout.ClientSize.Height;
+            int fixedPart = chrome + BelowQuestion() + QuestionMargin;
+            // Minst tre rader av frågan syns alltid, hur litet användaren än gör fönstret.
+            MinimumSize = new Size(Width, Math.Min(fixedPart + 3 * line + FreeTextMin, maxHeight));
+            int wanted = fixedPart + QuestionHeight() + (freeText != null ? 100 : 0);
+            Height = Math.Min(Math.Max(wanted, 230), maxHeight);
+            Location = new Point(area.Right - Width - 16, area.Bottom - Height - 16);
+        }
+
         protected override void OnLayout(LayoutEventArgs levent)
         {
-            // Frågan radbryts efter fönstrets bredd, även när fönstret ändrar storlek.
-            if (questionLabel != null && layout != null)
-            {
-                questionLabel.MaximumSize = new Size(Math.Max(layout.ClientSize.Width - 8, 50), 0);
-            }
-
             base.OnLayout(levent);
+            FitQuestion();
+        }
+
+        private int QuestionMargin => questionPanel.Margin.Vertical;
+
+        private int FreeTextMin => freeText != null ? 64 : 0;
+
+        /// <summary>Frågans hela höjd, radbruten efter bredden som FitQuestion satt.</summary>
+        private int QuestionHeight() =>
+            questionLabel.GetPreferredSize(new Size(questionLabel.MaximumSize.Width, 0)).Height;
+
+        /// <summary>Höjden på knapparna och nedräkningen.</summary>
+        private int BelowQuestion()
+        {
+            int width = Math.Max(layout.ClientSize.Width - buttons.Margin.Horizontal, 50);
+            return buttons.GetPreferredSize(new Size(width, 0)).Height + buttons.Margin.Vertical
+                + countdown.Height + countdown.Margin.Vertical;
+        }
+
+        /// <summary>
+        /// Frågan radbryts efter fönstrets bredd och får den höjd den behöver, men bara det som blir över
+        /// när fritexten, knapparna och nedräkningen fått sitt. Resten går att rulla fram.
+        /// </summary>
+        private void FitQuestion()
+        {
+            // Anropas även av basklassens konstruktor, innan något är skapat.
+            if (layout == null || countdown == null) return;
+
+            int width = layout.ClientSize.Width - questionPanel.Margin.Horizontal
+                - SystemInformation.VerticalScrollBarWidth - 2;
+            questionLabel.MaximumSize = new Size(Math.Max(width, 50), 0);
+
+            int room = layout.ClientSize.Height - BelowQuestion() - FreeTextMin;
+            int wanted = QuestionHeight() + QuestionMargin;
+            float height = Math.Max(Math.Min(wanted, room), questionLabel.Font.Height + QuestionMargin);
+            if (layout.RowStyles[0].Height != height) layout.RowStyles[0].Height = height;
         }
 
         /// <summary>Dyker upp utan att ta fokus från fönstret användaren arbetar i.</summary>
@@ -161,14 +218,12 @@ namespace AgenticEye.UI
             // Sifferknapparna väljer, men bara när man inte skriver i fritextrutan.
             if ((freeText == null || !freeText.Focused) && keyData >= Keys.D1 && keyData <= Keys.D9)
             {
-                foreach (Control c in Controls[0].Controls)
+                int index = keyData - Keys.D1;
+                if (index < buttons.Controls.Count)
                 {
-                    if (c is FlowLayoutPanel panel && keyData - Keys.D1 < panel.Controls.Count)
-                    {
-                        var button = (Button)panel.Controls[keyData - Keys.D1];
-                        if (button.Text.StartsWith("[")) button.PerformClick();
-                        return true;
-                    }
+                    var button = (Button)buttons.Controls[index];
+                    if (button.Text.StartsWith("[")) button.PerformClick();
+                    return true;
                 }
             }
 
