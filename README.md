@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Windows 10 och 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-00d700?style=flat-square&labelColor=0a170a"> <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET%20Framework-4.8-00d700?style=flat-square&labelColor=0a170a"> <img alt="Python 3.11+ · bara stdlib" src="https://img.shields.io/badge/Python-3.11%2B%20%C2%B7%20bara%20stdlib-00d700?style=flat-square&labelColor=0a170a"> <img alt="agent Claude Code i herdr" src="https://img.shields.io/badge/agent-Claude%20Code%20i%20herdr-00d700?style=flat-square&labelColor=0a170a"> <img alt="status v1" src="https://img.shields.io/badge/status-v1-00d700?style=flat-square&labelColor=0a170a">
+  <img alt="Windows 10 och 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-00d700?style=flat-square&labelColor=0a170a"> <img alt=".NET Framework 4.8" src="https://img.shields.io/badge/.NET%20Framework-4.8-00d700?style=flat-square&labelColor=0a170a"> <img alt="Python 3.11+ · bara stdlib" src="https://img.shields.io/badge/Python-3.11%2B%20%C2%B7%20bara%20stdlib-00d700?style=flat-square&labelColor=0a170a"> <img alt="agent Claude Code i herdr" src="https://img.shields.io/badge/agent-Claude%20Code%20i%20herdr-00d700?style=flat-square&labelColor=0a170a"> <img alt="senaste release" src="https://img.shields.io/github/v/release/hmwiking/agentic-eye?color=00d700&label=release&style=flat-square&labelColor=0a170a"> <img alt="licens MIT" src="https://img.shields.io/badge/licens-MIT-00d700?style=flat-square&labelColor=0a170a">
 </p>
 
 > *In the beginning, before the first clipboard was copied and the first screenshot taken, the
@@ -41,11 +41,13 @@ text, bilder och filer i ditt urklipp, visa notiser och ställa frågor.
   - [Historik](#historik)
   - [Felsökning](#felsökning)
 - [Kom igång på värden](#kom-igång-på-värden)
+  - [Uppdatera](#uppdatera)
   - [Flera VM:ar](#flera-vmar)
 - [Regler för agenten](#regler-för-agenten)
 - [Agentens kommandon](#agentens-kommandon)
 - [Prova utan VM](#prova-utan-vm)
 - [Säkerhet](#säkerhet)
+- [Licens](#licens)
 
 </details>
 
@@ -91,9 +93,12 @@ kommentaren som vanligt) och `Ctrl+Shift+V` för att bifoga text som `clipboard.
 
 ## Kom igång i VM:n
 
-1. `tools/deploy.sh --out ~/Windows/agentic-eye-app` bygger exe-filen och lägger den i mappen som
-   `agentic-eye-<version>-<sha>.exe`, med ett nytt namn för varje bygge.
-2. Starta den därifrån i VM:n. Huvudfönstret öppnas: ögat, som följer musen och har statusens
+1. Ladda ner `agentic-eye-<version>.exe` från
+   [Releases](https://github.com/hmwiking/agentic-eye/releases) till VM:n. Ta samma version som på
+   värden (se [Uppdatera](#uppdatera)). Vill du bygga själv: se `DEVELOPMENT.md`.
+2. Starta den i VM:n. Exe-filen är inte signerad, så Windows SmartScreen varnar första gången: välj
+   **Mer info** och **Kör ändå**. Vill du kontrollera filen först, jämför `Get-FileHash` i PowerShell
+   med `SHA256SUMS` i releasen. Huvudfönstret öppnas: ögat, som följer musen och har statusens
    färg, och knappar för meddelande, skärmdump (utsnitt), inställningar, historik och om. Krysset
    döljer bara fönstret, appen lever kvar i systemfältet. Ett klick på ikonen, eller **Visa ögat** i
    tray-menyn, tar fram det igen, och **Avsluta** stänger appen. **Ögat alltid överst** i samma meny
@@ -192,11 +197,15 @@ att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar h
 
 ## Kom igång på värden
 
-1. Kör installationsskriptet, från där du har repot (här `~/Code/agentic-eye`):
+1. Hämta en release med git och kör installationsskriptet:
    ```
-   ~/Code/agentic-eye/tools/install.sh
+   git clone --branch v0.1.0 https://github.com/hmwiking/agentic-eye.git ~/.local/share/agentic-eye
+   ~/.local/share/agentic-eye/tools/install.sh
    source ~/.bashrc
    ```
+   **Mappen ska ligga kvar.** Skriptet kopierar inget: det gör symlänkar in i mappen, och det som
+   ligger där är det som körs. Utan git går det lika bra att packa upp källkoden från releasen
+   (`Source code (tar.gz)`) i samma mapp.
    Det länkar `eye` och `agentic-eye-watch` i `~/.local/bin`, länkar skillen i varje Claude-konto
    (`~/.claude`, `$CLAUDE_CONFIG_DIR`, `~/.claude-*/` som `~/.claude-personal`, rigg:s konton, och
    `--claude-dir DIR` för andra), skapar regelfilen,
@@ -230,6 +239,16 @@ att få tillbaka, och det gäller bara VM:n: levererade meddelanden finns kvar h
 
 Alla inställningar finns i `host/config.example.toml`. Utan terminal (till exempel under systemd)
 ställer bevakaren inga frågor: där krävs `--vm` och `--agent` eller `--pane`.
+
+### Uppdatera
+
+Värden och appen i VM:n ska ha samma version: protokollet mellan dem kan ändras mellan versioner.
+
+1. På värden, i mappen: `git fetch --tags && git checkout v0.2.0` (versionen du vill ha). Skriptet
+   behöver inte köras igen, länkarna pekar redan på mappen. Starta om bevakaren och agenten.
+2. I VM:n: ladda ner exe-filen för samma version, starta den och svara **Ja** på frågan om den gamla
+   ska avslutas. Tryck sedan **Installera + autostart** i Inställningar, så ersätts den installerade
+   kopian.
 
 ### Flera VM:ar
 
@@ -342,5 +361,9 @@ Bevakaren tar emot meddelandet och väcker agenten, och agenten läser det med `
 > [!CAUTION]
 > Kör inte agenten med `--dangerously-skip-permissions` när agentic-eye används. Starta den med
 > `eye-claude`, så att reglerna i [Regler för agenten](#regler-för-agenten) gäller.
+
+## Licens
+
+MIT, se [`LICENSE`](LICENSE).
 
 <p align="center"><sub><i>The Eye never sleeps. The Eye never forgets, unless thou askest it to. The Eye sees.</i> ◉</sub></p>

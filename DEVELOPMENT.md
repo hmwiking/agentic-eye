@@ -21,6 +21,25 @@ automatiskt). Nya `.cs`-filer måste läggas till i `win/AgenticEye.csproj`, som
 3. Starta den nya exe-filen och svara **Ja** på frågan om den gamla ska avslutas.
 4. Kontrollera i `~/Windows/agentic-eye/vm-log.txt` att raden `start v… · …<sha>.exe` har rätt namn.
 
+## Släppa en version
+
+1. Höj versionen på en gren, i både `win/AgenticEye.csproj` (`<Version>`) och
+   `host/agentic_eye/__init__.py` (`VERSION`), och skriv ett avsnitt `## <version>` i `CHANGELOG.md`.
+   In via PR till `dev`, och sedan `dev` till `main`.
+2. Tagga `main` och pusha taggen:
+   ```
+   git checkout main && git pull
+   git tag -a v0.1.0 -m "agentic-eye 0.1.0"
+   git push origin v0.1.0
+   ```
+3. `tools/release.sh` kontrollerar versionerna, taggen och att arbetskatalogen är ren, kör testerna,
+   bygger `dist/agentic-eye-<version>.exe` och `dist/SHA256SUMS` och skapar releasen som ett utkast
+   med avsnittet ur `CHANGELOG.md` som text. `--no-gh` bygger bara.
+4. Läs igenom utkastet på GitHub och publicera det.
+
+Exe-filen är inte signerad. Ändras protokollet ska det stå i `CHANGELOG.md`, eftersom värden och
+appen då måste uppdateras samtidigt.
+
 ## Den delade mappen (Samba eller hgfs)
 
 Två regler gäller allt som går mellan värden och VM:n:
