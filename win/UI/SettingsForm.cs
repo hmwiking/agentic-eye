@@ -9,6 +9,8 @@ namespace AgenticEye.UI
     internal sealed class SettingsForm : TerminalForm
     {
         private readonly Config config;
+        private readonly Panel scroll;
+        private readonly TableLayoutPanel layout;
         private readonly TextBox share;
         private readonly Label shareStatus;
         private readonly Dictionary<string, TextBox> hotkeyBoxes = new Dictionary<string, TextBox>();
@@ -30,11 +32,22 @@ namespace AgenticEye.UI
             Size = new Size(Math.Min(760, area.Width - 40), Math.Min(560, area.Height - 40));
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoScroll = true, BackColor = Color.Transparent };
+            // Panelen rullar, inte tabellen: tabellen är precis så hög som sitt innehåll och så bred som
+            // panelen, så det går varken att rulla förbi slutet eller i sidled.
+            scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.Transparent };
+            layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 3,
+                BackColor = Color.Transparent,
+            };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 240));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            Controls.Add(layout);
+            scroll.Controls.Add(layout);
+            Controls.Add(scroll);
 
             Section(layout, "DELAD MAPP", "roten som värden ser, med to-agent och to-user i · dra en mapp hit eller välj");
             share = MakeTextBox();
@@ -75,7 +88,6 @@ namespace AgenticEye.UI
                 box.Text = config.Hotkeys[action];
                 box.Dock = DockStyle.Fill;
                 var label = MakeLabel(problems.TryGetValue(action, out string? p) ? $"✗ {p}" : "✓", problems.ContainsKey(action) ? Theme.Amber : Theme.Bright, 9f);
-                label.MaximumSize = new Size(300, 0);
                 box.TextChanged += (_, _) =>
                 {
                     string? error = Hotkeys.Parse(box.Text, out _, out _);
@@ -95,7 +107,7 @@ namespace AgenticEye.UI
                 $"de äldsta tas bort när historiken blir större · minst {Config.MinHistoryMegabytes} · 0 = ingen gräns");
 
             Section(layout, "SYSTEM", $"{OsInfo.Name} · build {OsInfo.Build} · .NET release {OsInfo.DotNetRelease}");
-            var buttons = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 8, 0, 0) };
+            var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Bottom, BackColor = Color.Transparent, Padding = new Padding(0, 8, 0, 0) };
             var save = MakeButton("SPARA");
             save.Click += (_, _) => SaveAndClose();
             var install = MakeButton("INSTALLERA + AUTOSTART");
@@ -105,8 +117,8 @@ namespace AgenticEye.UI
             var close = MakeButton("STÄNG");
             close.Click += (_, _) => Close();
             buttons.Controls.AddRange(new Control[] { save, install, diagnose, close });
-            layout.Controls.Add(buttons);
-            layout.SetColumnSpan(buttons, 3);
+            // Knapparna ligger utanför det som rullar, så att SPARA alltid syns.
+            Controls.Add(buttons);
             if (Install.IsInstalledCopy)
             {
                 install.Enabled = false;
@@ -114,6 +126,31 @@ namespace AgenticEye.UI
             }
 
             AcceptButton = save;
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            if (layout != null && scroll != null) WrapLabels();
+        }
+
+        /// <summary>Radbryter texterna efter fönstrets bredd. Rullningslisten räknas alltid bort.</summary>
+        private void WrapLabels()
+        {
+            int total = scroll.Width - SystemInformation.VerticalScrollBarWidth;
+            int[] columns = layout.GetColumnWidths();
+            if (columns.Length < 3) return;
+            foreach (Control control in layout.Controls)
+            {
+                if (control is not Label label) continue;
+                int span = layout.GetColumnSpan(label);
+                int column = layout.GetColumn(label);
+                if (column < 0) column = layout.GetPositionFromControl(label).Column;
+                if (column == 0 && span == 1) continue;
+                int left = column == 0 ? 0 : column == 1 ? columns[0] : columns[0] + columns[1];
+                var max = new Size(Math.Max(total - left - label.Margin.Horizontal, 80), 0);
+                if (label.MaximumSize != max) label.MaximumSize = max;
+            }
         }
 
         private static void Section(TableLayoutPanel layout, string title, string note)
@@ -133,7 +170,6 @@ namespace AgenticEye.UI
             box.Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             box.Dock = DockStyle.Fill;
             var label = MakeLabel(note, Theme.Dim, 9f);
-            label.MaximumSize = new Size(300, 0);
             box.TextChanged += (_, _) =>
             {
                 bool ok = ParseLimit(box.Text, min) != null;
