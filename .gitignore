@@ -3,3 +3,4 @@ __pycache__/
 /bin/
 win/bin/
 win/obj/
+/dist/
