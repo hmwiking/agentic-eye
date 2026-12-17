@@ -27,7 +27,7 @@ Testat på Windows 10 och 11.
 - [x] **Frågor med knappar**: `eye ask "Fråga" --choice Ja --choice Nej [--free] [--wait]`. VM:n visar
   frågan med knappar eller fritext, och svaret går tillbaka som `.answer` och som ett meddelande med
   `kind: "answer"` som väcker agenten. Protokollet har redan stöd för det.
-- [x] **Historik** (#23, #24) över det som skickats och tagits emot, i appen. Allt innehåll sparas,
+- [x] **Historik** över det som skickats och tagits emot, i appen. Allt innehåll sparas,
   inte bara metadata. Se README, "Kom igång i VM:n".
   - Lagring: `%APPDATA%\agentic-eye\history\<id>\meta.json` plus filerna, status följer kvittona
     (också svaren på frågor). Gränser i Inställningar: 30 dagar och 500 MB (minst 60 MB, 0 = ingen
@@ -84,7 +84,7 @@ Testat på Windows 10 och 11.
   - TIA: nej, BinaryFormatter och krypterade nätverk
 
   ST går redan i dag: `eye clip` med text, inklistrad i en ST-källa eller ett Lens-block.
-- [x] **Regler för agentsessionen** (#18): ask-regler för det som är svårt att ångra eller lämnar
+- [x] **Regler för agentsessionen**: ask-regler för det som är svårt att ångra eller lämnar
   datorn, så att en injektion i en skärmdump eller ett urklipp inte kan pusha, publicera eller läsa
   nycklar utan att användaren godkänner det. Gäller bara agentsessionen. Se README, "Regler för agenten".
   - Regelfilen `~/.config/agentic-eye/agent-settings.json` och aliaset `eye-claude`.
@@ -100,7 +100,7 @@ Testat på Windows 10 och 11.
     again" för `gh auth status` i en `eye-claude`-session, titta i `settings.local.json` och kör samma
     kommando igen, i samma session och i en ny. Frågar den inte igen: låt bevakaren varna för
     allow-regler som krockar med ask-listan.
-- [x] **Installationsskript** (#19–#21): `tools/install.sh` länkar kommandona och skillen i varje
+- [x] **Installationsskript**: `tools/install.sh` länkar kommandona och skillen i varje
   Claude-konto (också `~/.claude-*/` och rigg:s konton), skapar regelfilen, lägger aliaset i
   `~/.bashrc` och kör `init` om ingen VM finns. `--uninstall` tar bort det igen.
 
