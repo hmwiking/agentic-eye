@@ -1176,7 +1176,8 @@ class SetupTests(Base):
 
     def test_watcher_without_tty_points_to_init(self):
         err = io.StringIO()
-        with mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
+        # Utan terminal, också när testerna körs i en: annars startar guiden och väntar på svar.
+        with mock.patch("sys.stdin", io.StringIO()), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
             watcher_main(["--once"])
         self.assertIn("agentic-eye-watch init", err.getvalue())
 
